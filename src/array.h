@@ -1,6 +1,7 @@
 #ifndef ARRAY_H
 #define ARRAY_H
 #include "first.h"
+#include "bsc_compat.h"
 
 #include "buffer.h"
 
