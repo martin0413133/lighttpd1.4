@@ -393,41 +393,64 @@ static data_string * array_insert_string_at_pos(array * const a, const uint_fast
 }
 
 __attribute_hot__
-buffer * array_get_buf_ptr_ext(array * const a, const int ext, const char * const k, const uint32_t klen) {
+_Safe buffer * array_get_buf_ptr_ext(array *_Borrow a, const int ext, const char *k, const uint32_t klen) {
     int32_t ipos = array_get_index_ext(&_Const *a, ext, k, klen);
-    if (ipos >= 0) return &((data_string *)a->sorted[ipos])->value;
+    if (ipos >= 0)
+        return _Unsafe(&((data_string *)a->sorted[ipos])->value);
 
-    data_string * const ds = array_insert_string_at_pos(a, (uint32_t)(-ipos-1));
-    ds->ext = ext;
-    buffer_copy_string_len(&_Mut ds->key, &_Const *k, klen);
-    buffer_clear(&_Mut ds->value);
-    return &ds->value;
+    /* insert_*_at_pos() are not _Safe; strip the borrow to a raw array * */
+    array *araw = _Unsafe((array *)a);
+    data_string *ds = _Unsafe(array_insert_string_at_pos(araw, (uint32_t)(-ipos-1)));
+    buffer *_Borrow dskey = _Unsafe(&_Mut ds->key);
+    buffer *_Borrow dsval = _Unsafe(&_Mut ds->value);
+    const char *_Borrow _Nullable kb = _Unsafe(&_Const *k);
+    _Unsafe { ds->ext = ext; }
+    buffer_copy_string_len(dskey, kb, klen);
+    buffer_clear(dsval);
+    return _Unsafe(&ds->value);
 }
 
-int * array_get_int_ptr(array * const a, const char * const k, const uint32_t klen) {
+_Safe int * array_get_int_ptr(array *_Borrow a, const char *k, const uint32_t klen) {
     int32_t ipos = array_get_index(&_Const *a, k, klen);
-    if (ipos >= 0) return &((data_integer *)a->sorted[ipos])->value;
+    if (ipos >= 0)
+        return _Unsafe(&((data_integer *)a->sorted[ipos])->value);
 
-    data_integer * const di =array_insert_integer_at_pos(a,(uint32_t)(-ipos-1));
-    buffer_copy_string_len(&_Mut di->key, &_Const *k, klen);
-    di->value = 0;
-    return &di->value;
+    /* insert_*_at_pos() are not _Safe; strip the borrow to a raw array * */
+    array *araw = _Unsafe((array *)a);
+    data_integer *di = _Unsafe(array_insert_integer_at_pos(araw, (uint32_t)(-ipos-1)));
+    buffer *_Borrow dikey = _Unsafe(&_Mut di->key);
+    const char *_Borrow _Nullable kb = _Unsafe(&_Const *k);
+    buffer_copy_string_len(dikey, kb, klen);
+    int *v = _Unsafe(&di->value);
+    _Unsafe { *v = 0; }
+    return v;
 }
 
-buffer * array_get_buf_ptr(array * const a, const char * const k, const uint32_t klen) {
+_Safe buffer * array_get_buf_ptr(array *_Borrow a, const char *k, const uint32_t klen) {
     int32_t ipos = array_get_index(&_Const *a, k, klen);
-    if (ipos >= 0) return &((data_string *)a->sorted[ipos])->value;
+    if (ipos >= 0)
+        return _Unsafe(&((data_string *)a->sorted[ipos])->value);
 
-    data_string * const ds = array_insert_string_at_pos(a, (uint32_t)(-ipos-1));
-    buffer_copy_string_len(&_Mut ds->key, &_Const *k, klen);
-    buffer_clear(&_Mut ds->value);
-    return &ds->value;
+    /* insert_*_at_pos() are not _Safe; strip the borrow to a raw array * */
+    array *araw = _Unsafe((array *)a);
+    data_string *ds = _Unsafe(array_insert_string_at_pos(araw, (uint32_t)(-ipos-1)));
+    buffer *_Borrow dskey = _Unsafe(&_Mut ds->key);
+    buffer *_Borrow dsval = _Unsafe(&_Mut ds->value);
+    const char *_Borrow _Nullable kb = _Unsafe(&_Const *k);
+    buffer_copy_string_len(dskey, kb, klen);
+    buffer_clear(dsval);
+    return _Unsafe(&ds->value);
 }
 
-void array_insert_value(array * const a, const char * const v, const uint32_t vlen) {
-    data_string * const ds = array_insert_string_at_pos(a, a->used);
-    buffer_clear(&_Mut ds->key);
-    buffer_copy_string_len(&_Mut ds->value, &_Const *v, vlen);
+_Safe void array_insert_value(array *_Borrow a, const char *v, const uint32_t vlen) {
+    /* insert_*_at_pos() are not _Safe; strip the borrow to a raw array * */
+    array *araw = _Unsafe((array *)a);
+    data_string *ds = _Unsafe(array_insert_string_at_pos(araw, a->used));
+    buffer *_Borrow dskey = _Unsafe(&_Mut ds->key);
+    buffer *_Borrow dsval = _Unsafe(&_Mut ds->value);
+    const char *_Borrow _Nullable vb = _Unsafe(&_Const *v);
+    buffer_clear(dskey);
+    buffer_copy_string_len(dsval, vb, vlen);
 }
 
 /* if entry already exists return pointer to existing entry, otherwise insert entry and return NULL */

@@ -109,20 +109,24 @@ __attribute_cold__
 data_unset *array_extract_element_klen(array *a, const char *key, uint32_t klen); /* removes found entry from array */
 
 __attribute_returns_nonnull__
-int * array_get_int_ptr(array *a, const char *k, uint32_t klen);
+_Safe int * array_get_int_ptr(array *_Borrow a, const char *k, uint32_t klen);
 
 __attribute_returns_nonnull__
-buffer * array_get_buf_ptr_ext(array *a, int ext, const char *k, uint32_t klen);
+_Safe buffer * array_get_buf_ptr_ext(array *_Borrow a, int ext, const char *k, uint32_t klen);
 
 __attribute_returns_nonnull__
-buffer * array_get_buf_ptr(array *a, const char *k, uint32_t klen);
+_Safe buffer * array_get_buf_ptr(array *_Borrow a, const char *k, uint32_t klen);
 
-void array_insert_value(array *a, const char *v, uint32_t vlen);
+_Safe void array_insert_value(array *_Borrow a, const char *v, uint32_t vlen);
 
-static inline void array_set_key_value(array * const a, const char * const k, const uint32_t klen, const char * const v, const uint32_t vlen);
+_Safe static inline void array_set_key_value(array *_Borrow a, const char *k, const uint32_t klen, const char *v, const uint32_t vlen);
 
-static inline void array_set_key_value(array * const a, const char * const k, const uint32_t klen, const char * const v, const uint32_t vlen) {
-    buffer_copy_string_len(&_Mut *array_get_buf_ptr(a, k, klen), &_Const *v, vlen);
+_Safe static inline void array_set_key_value(array *_Borrow a, const char *k, const uint32_t klen, const char *v, const uint32_t vlen) {
+    /* re-borrow array_get_buf_ptr's raw return (&_Mut *); _Nonnull asserts its
+     * __attribute_returns_nonnull__ contract, which BSC cannot infer on its own */
+    buffer *_Borrow _Nonnull b = _Unsafe((buffer *_Borrow _Nonnull)&_Mut *array_get_buf_ptr(&_Mut *a, k, klen));
+    const char *_Borrow _Nullable vb = _Unsafe(&_Const *v);
+    buffer_copy_string_len(b, vb, vlen);
 }
 
 __attribute_cold__
