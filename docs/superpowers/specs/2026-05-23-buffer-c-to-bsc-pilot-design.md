@@ -198,3 +198,70 @@ D. Translation contains real `_Owned` annotations (skill minimum bar — zero `_
 - `buffer.c`'s transitive includes (`first.h`, `sys-time.h`, …) **were validated** to parse under
   `-x bsc` once `-DHAVE_CONFIG_H` + the cmake-generated `config.h` are supplied (un-annotated
   `buffer.c` → 0 diagnostics). Without `config.h` it fails; the verify command bakes it in.
+
+## 9. Outcome (completed 2026-05-23)
+
+All four success criteria pass on the final tree:
+
+- **A — borrow-check clean:** the §2 verify command exits 0 with no diagnostics.
+- **B — `buffer.h` dual-valid:** sweeping every standalone `src/*.c` except `buffer.c` under gcc
+  produces **zero** `buffer.h`-related failures; `src/base64.c` parses clean under gcc, stock clang,
+  and BSC-plain-C. The 69 includers and the four build systems are untouched.
+- **C — behavioral parity:** the direct parity runner (BSC `buffer.o` + gcc `test_buffer`/`ck` harness
+  that `#include`s `buffer.h`, linked `-lstdcbs`) runs `test_buffer()` to **exit 0**. The repo
+  `src/t/test_buffer.c` is unmodified.
+- **D — real ownership, minimal escapes:** `_Owned` is present and every `_Unsafe` traces to a
+  specific compiler diagnostic (taxonomy below).
+
+**Annotation surface** (occurrence counts, `buffer.c` + `buffer.h`):
+
+| keyword   | buffer.c | buffer.h | total |
+|-----------|---------:|---------:|------:|
+| `_Owned`  |        5 |        3 |     8 |
+| `_Borrow` |       67 |       91 |   158 |
+| `_Safe`   |       49 |       86 |   135 |
+| `_Unsafe` |      167 |        8 |   175 |
+
+Ownership primitives at the heap boundary: `__take_from_raw` ×4, `__move_to_raw` ×3, `safe_free` ×2
+(in `buffer_init` / `buffer_free` / `buffer_free_ptr` / `buffer_realloc` / `buffer_alloc_replace`).
+The single owned field is `buffer.ptr` (`char *_Owned _Nullable`); `buffer` stays a plain struct
+(not `_Owned struct`) so the 41 by-value embedders are unaffected, as scoped in §6.
+
+**`_Unsafe` escalation taxonomy** — every escape falls into one of these, each forced by a quoted
+diagnostic, never pre-emptive:
+
+1. **libc / builtin externs** (`memcpy`, `mempcpy`, `memmove`, `memcmp`, `strlen`, `strftime`,
+   `realloc`, `free`, `__builtin_expect`): *"_Unsafe function call is forbidden in the safe zone."*
+   The borrow→raw argument conversion these need (e.g. `(const char *)&_Const *b->ptr`) is rejected
+   the same way, so the call **and** its arg cast share one minimal `_Unsafe`.
+2. **raw interior cursors** — reads/writes/walks over `b->ptr` via `(char *)&_Mut *b->ptr` then
+   `[i]` / `*p++` / pointer subtraction: raw deref, subscript, and pointer arithmetic are all
+   unavailable in the safe zone (`buffer_commit`, `buffer_substr_replace`, the encode/escape family,
+   `buffer_urldecode_path`, `buffer_path_simplify`, `buffer_is_valid_UTF8`, the `*_suffix` inlines).
+3. **owned-field realloc/free dance** — `__move_to_raw(b->ptr)` → `realloc`/`free` → `__take_from_raw`,
+   because raw allocators cannot see `_Owned` pointers.
+4. **`buffer_move` swap** (§8 risk): the three-line struct bit-copy swap of the `_Owned`-bearing
+   struct needed one `_Unsafe` block; no per-field `forget` was required (every `ptr` ends owned by
+   exactly one buffer). The wide escape feared in §8 did not materialize.
+
+**Non-`_Unsafe` safe-zone adjustments** (behavior-neutral, no escape needed):
+
+- **Narrowing:** explicit `(uint32_t)` / `(size_t)` casts where the original relied on implicit
+  narrowing (`b->used = (uint32_t)(len + 1)`); the safe zone forbids the implicit form.
+- **Top-level `const` on forwarded char-pointer params** (`buffer_eq_icase_ssn`/`_ss`): dropped in the
+  `.c` definitions because the safe zone rejects the `const char *const → const char *` conversion when
+  one param is forwarded as an argument. Top-level param `const` is not part of the function type, so
+  the `.h` prototypes keep `const char * const` and the public API for the 69 plain-C includers is
+  byte-for-byte unchanged.
+- **Re-borrow forwarding:** a `_Borrow` value cannot be passed straight to another `_Borrow` param;
+  call sites re-borrow (`f(&_Mut *b)`, `g(&_Const *s)`). This cascaded into the non-`_Safe`
+  `buffer_is_empty` / `buffer_string_is_empty` the moment `buffer_is_unset` / `buffer_is_blank` gained
+  `_Borrow` — handled as mechanical arg fixes, without marking those wrappers `_Safe`.
+
+**Coverage note (delta from the task enumeration):** the per-task lists in the plan omitted
+`buffer_is_valid_UTF8` and `buffer_copy_path_len2`; both were translated `_Safe` so the end-state
+("the entire translation unit's functions are `_Safe`") holds. `buffer_init` / `buffer_free` /
+`buffer_move` had `_Safe` definitions but their `buffer.h` declarations had been left un-annotated by
+Task 2's declaration list; the declarations were synced to `_Safe` (zero internal callers, so no
+cascade). The only functions intentionally left non-`_Safe` are none — every function in the TU is
+`_Safe`.

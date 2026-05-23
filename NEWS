@@ -3,6 +3,10 @@
 NEWS
 ====
 
+- 1.4.83 -
+  * [pilot] buffer.c/buffer.h translated to BiSheng C with ownership annotations
+    (memory-safety hardening; plain-C builds unaffected via src/bsc_compat.h)
+
 - 1.4.82 - 2025-09-12
   * [core] restrict request trailers to configured list
   * [core] fix logic inversion in "toupper:" modifier
