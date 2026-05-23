@@ -245,3 +245,104 @@ D. **Real ownership, minimal escapes** — `_Owned`/`_Borrow` present (the `buff
    `array_get_int_ptr`, `array_set_key_value`, `array_insert_value`.
 6. **Verify & document** — success criteria A–D; append an Outcome section (counts +
    `_Unsafe` taxonomy + escalations) and a NEWS entry.
+
+## 12. Outcome (completed 2026-05-23)
+
+All four success criteria pass on the final tree (Tasks 1–6, branch `bsc-pilot-array`):
+
+- **A — borrow-check clean:** `clang -x bsc -fsyntax-only src/array.c` → exit 0.
+- **B — `array.h` dual-valid:** sweeping every standalone `src/*.c` except `array.c`/`buffer.c`
+  under gcc produced **zero** `array.h`/`buffer.h`/`bsc_compat.h` failures; stock-clang and
+  BSC-plain-C parse `http_header.c` clean. The 19 includers and the four build systems are
+  untouched.
+- **C — behavioral parity:** the direct parity runner (BSC `array.o`+`buffer.o`, gcc
+  `test_array`+`ck` harness with the `#include "array.c"`→`"array.h"` swap, linked `-lstdcbs`)
+  runs `test_array()` → exit 0. The repo `src/t/test_array.c` is unmodified. (Coverage note:
+  `test_array` exercises the getters / `insert_value` / `set_key_value` / `get_index` paths but
+  **not** the `array_match_*` / `array_is_*` families — those borrow-check clean and follow the
+  validated Phase-1 patterns but are not behaviorally exercised by the unit test.)
+- **D — real annotations, minimal escapes:** `_Borrow` is pervasive; every `_Unsafe` traces to a
+  specific raw-pointer / downcast / extern operation.
+
+**Annotation surface** (occurrence counts, `array.c` + `array.h`):
+
+| keyword   | array.c | array.h | total |
+|-----------|--------:|--------:|------:|
+| `_Owned`  |       0 |       0 |     0 |
+| `_Borrow` |      54 |      36 |    90 |
+| `_Safe`   |      31 |      24 |    55 |
+| `_Unsafe` |      74 |       2 |    76 |
+
+**`_Owned` = 0 is correct for Approach A.** `array` introduces no new owned heap pointer: the
+`data`/`sorted` arrays and the polymorphic `data_unset*` element pointers stay raw (Approach B,
+deferred), and the embedded buffers' `_Owned ptr` lives in `buffer.h`. Array's ownership
+hardening is delivered through (a) routing the three `data_*_free` functions + cleanup paths
+through the `_Safe` `buffer_free_ptr` (which frees the now-`_Owned` `buffer.ptr` correctly) and
+(b) the `_Borrow` discipline on every reader/getter.
+
+**`array.c` stayed dual-valid (gcc-compilable)** — unlike `buffer.c`, which became a BSC-only TU.
+Approach A used no non-shimmed BSC builtin (it calls `buffer_free_ptr`, never `__move_to_raw`),
+so `gcc -fsyntax-only src/array.c` is still exit 0. This is a desirable property: the normal
+build's failure point remains `buffer.c` alone.
+
+**Functions translated `_Safe` (28):** the 3 leaf comparators (`array_caseless_compare`,
+`array_keycmp`, `array_keycmpb`); the 2 static index probes (`array_get_index{,_ext}`); the 3
+getters (`array_get_element_klen{,_ext}`, `array_get_data_unset`); the 11 `array_match_*`; the 4
+`array_is_*`; and the 5 interior-pointer mutators (`array_get_buf_ptr{,_ext}`,
+`array_get_int_ptr`, `array_insert_value`, the `array_set_key_value` inline).
+
+**Left non-`_Safe` by design (Approach A):** the `data_*` vtable methods (`*_copy`/`*_free`/
+`*_insert_dup`/`*_init`), the element-array machinery (`array_init`, `array_extend`,
+`array_free{,_data}`, `array_copy_array`, `array_reset_data_strings`, `array_get_unused_element`,
+`array_insert_data_at_pos`, `array_insert_string_at_pos`, `array_insert_integer_at_pos`,
+`array_find_or_insert`, `array_replace`, `array_insert_unique`, `array_extract_element_klen`).
+These are the C-OO downcast + raw-fn-pointer-vtable + manual-realloc core; making them safe needs
+Approach B/C (out of scope, §4/§8). They were only made owned-correct (Task 2), not `_Safe`.
+
+**`_Unsafe` taxonomy** — every escape is one of:
+1. **raw element walk** — `a->data[i]` / `a->sorted[probe]` subscript + `(data_string *)` /
+   `(data_integer *)` downcast (the `data`/`sorted` arrays are raw `data_unset **`).
+2. **owned-field read cursors** — `(const char *)&_Const *x->ptr` borrow-casts feeding
+   `memcmp` / `array_keycmp` / pointer arithmetic (`end`, `kp`/`bp`).
+3. **libc externs** — `memcmp` calls in the `_Safe` match bodies.
+4. **interior-pointer returns** — `_Unsafe(&((data_string *)…)->value)` / `&ds->value` /
+   `&di->value`: a `_Safe` getter handing a raw `buffer *`/`int *` cursor into owned data.
+5. **calling the non-`_Safe` insert machinery from a `_Safe` body** — `array *araw =
+   _Unsafe((array *)a);` then `_Unsafe(array_insert_*_at_pos(araw, …))`, plus the borrow-locals
+   (`dskey`/`dsval`/`kb`/`vb`) and scalar writes (`ds->ext = ext`, `di->value = 0`).
+6. **`__builtin_expect`** (inherited) and the `((unsigned char *)a)[i]` cast+subscript in
+   `array_caseless_compare`.
+
+**Escalations / lessons (deviations the compiler forced beyond the original plan):**
+- **The re-borrow cascade is larger than `->ptr` sites.** Once `buffer.h` is annotated, *every*
+  `&field` passed to a `_Borrow` buffer function and every raw `buffer *` passed to `buffer_clen`
+  is rejected under `-x bsc` — even in un-annotated `array.c`. Task 1's "green baseline" was
+  therefore impossible; the cascade was absorbed into Task 2 (the plan was corrected mid-flight).
+- **The cascade reaches `static inline` bodies in the header.** `array_set_key_value` in
+  `array.h` had to be re-borrowed in Task 2 (its body is typechecked when `array.c` includes it),
+  not deferred to Task 5.
+- **Making a function `_Borrow` cascades to its callers.** `array_keycmpb` → `_Borrow` forced a
+  re-borrow at its `array_get_index_ext` call site (Task 3); the index functions → `_Borrow`
+  forced `&_Const *a` re-borrows in five non-`_Safe` callers (Task 4).
+- **`nullptr` for dual-valid `_Safe` returns.** A `_Safe` function's `return nullptr;` is required
+  (safe zones reject `NULL`/`(void*)0`), but plain-C (gcc) builds need `nullptr` defined. Added a
+  guarded `#ifndef nullptr / #define nullptr NULL` under `!__bishengc` to `src/bsc_compat.h` — a
+  general shim improvement that every future dual-valid module reuses; verified not to affect the
+  BSC-only `buffer.c` or any plain-C includer.
+- **Pointer-local init rule:** a pointer local read out of the raw element array must be
+  *initialized* from an `_Unsafe(expr)`, never declared then assigned in a separate `_Unsafe { }`
+  (the init checker rejects the uninitialized declaration).
+- **`array *_Borrow` → raw `array *` is forbidden even inside `_Unsafe(expr)` as an argument** —
+  extract `array *araw = _Unsafe((array *)a);` first, then pass `araw` to the raw insert machinery.
+- **`__attribute_returns_nonnull__` is not inferred by BSC** — `array_set_key_value`'s
+  re-borrow of `array_get_buf_ptr`'s return needs an explicit `(buffer *_Borrow _Nonnull)` cast.
+
+**Known minor polish (non-blocking, from code review):** the four `array_match_value_*` functions
+re-derive the return pointer instead of reusing the in-scope `value` cursor; top-level `const` was
+dropped on `_Unsafe(expr)`-initialized cursors/params (compiler-constrained); `array_get_int_ptr`
+uses `v` rather than a `di`-prefixed name. None affects correctness or behavior.
+
+**Honest ceiling:** array.c is now a `_Safe` *interface* (28 functions) over substantially
+`_Unsafe` bodies. The genuine memory-safety hardening is the embedded-buffer cleanup via
+`buffer_free_ptr` and the `_Borrow` reader discipline; the polymorphic element array remains
+unguarded until Approach B (own `data[]`) / Approach C (trait-ify `data_unset`).
