@@ -122,7 +122,7 @@ void array_insert_value(array *a, const char *v, uint32_t vlen);
 static inline void array_set_key_value(array * const a, const char * const k, const uint32_t klen, const char * const v, const uint32_t vlen);
 
 static inline void array_set_key_value(array * const a, const char * const k, const uint32_t klen, const char * const v, const uint32_t vlen) {
-    buffer_copy_string_len(array_get_buf_ptr(a, k, klen), v, vlen);
+    buffer_copy_string_len(&_Mut *array_get_buf_ptr(a, k, klen), &_Const *v, vlen);
 }
 
 __attribute_cold__
