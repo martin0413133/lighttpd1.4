@@ -147,23 +147,23 @@ _Safe void li_tohex_uc(char * restrict buf, size_t buf_len, const char * restric
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len);
+_Safe int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen);
+_Safe int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_slen(const buffer * const b, const char * const s, const size_t slen);
+_Safe int buffer_eq_icase_slen(const buffer *_Borrow b, const char * const s, const size_t slen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_slen(const buffer * const b, const char * const s, const size_t slen);
+_Safe int buffer_eq_slen(const buffer *_Borrow b, const char * const s, const size_t slen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_is_equal(const buffer *a, const buffer *b);
+_Safe int buffer_is_equal(const buffer *_Borrow a, const buffer *_Borrow b);
 
 __attribute_nonnull__()
 _Safe void buffer_substr_replace (buffer *_Borrow restrict b, size_t offset, size_t len, const buffer *_Borrow restrict replace);
@@ -214,40 +214,40 @@ _Safe char hex2int(unsigned char c);
 _Safe int li_hex2bin (unsigned char *bin, size_t binlen, const char *hexstr, size_t len);
 
 __attribute_pure__
-static inline int light_isdigit(int c);
-static inline int light_isdigit(int c) {
+_Safe static inline int light_isdigit(int c);
+_Safe static inline int light_isdigit(int c) {
 	return ((uint32_t)c-'0' <= '9'-'0');
 }
 
 __attribute_pure__
-static inline int light_isxdigit(int c);
-static inline int light_isxdigit(int c) {
+_Safe static inline int light_isxdigit(int c);
+_Safe static inline int light_isxdigit(int c) {
 	return light_isdigit(c) || (((uint32_t)c | 0x20)-'a' <= 'f'-'a');
 }
 
 __attribute_pure__
-static inline int light_isalpha(int c);
-static inline int light_isalpha(int c) {
+_Safe static inline int light_isalpha(int c);
+_Safe static inline int light_isalpha(int c) {
 	return (((uint32_t)c | 0x20)-'a' <= 'z'-'a');
 }
 
 __attribute_pure__
-static inline int light_isalnum(int c);
-static inline int light_isalnum(int c) {
+_Safe static inline int light_isalnum(int c);
+_Safe static inline int light_isalnum(int c) {
 	return light_isdigit(c) || light_isalpha(c);
 }
 
 __attribute_pure__
-static inline int light_isprint(int c);
-static inline int light_isprint(int c) {
+_Safe static inline int light_isprint(int c);
+_Safe static inline int light_isprint(int c) {
 	return (uint32_t)(c - ' ') <= '~' - ' ';/*(ASCII isprint() ' ' .. '~')*/
 }
 
 /* https://en.wikipedia.org/wiki/Unicode_control_characters */
 /* https://en.wikipedia.org/wiki/C0_and_C1_control_codes */
 __attribute_pure__
-static inline int light_iscntrl(int c);
-static inline int light_iscntrl(int c) {
+_Safe static inline int light_iscntrl(int c);
+_Safe static inline int light_iscntrl(int c) {
 	return (c & 0x7F) < 0x20 || c == 0x7F; /*(optimized to branchless)*/
 	/*(optimized for ASCII printable chars to return 0 more quickly)*/
 	/*return __builtin_expect( (!light_isprint(c)), 0)
@@ -267,14 +267,14 @@ static inline int light_iscntrl(int c) {
 /* https://en.wikipedia.org/wiki/Unicode_control_characters */
 /* https://en.wikipedia.org/wiki/C0_and_C1_control_codes */
 __attribute_const__
-static inline int light_iscntrl_or_utf8_invalid_byte(int c);
-static inline int light_iscntrl_or_utf8_invalid_byte(int c) {
+_Safe static inline int light_iscntrl_or_utf8_invalid_byte(int c);
+_Safe static inline int light_iscntrl_or_utf8_invalid_byte(int c) {
 	/* return light_iscntrl(c) || light_utf8_invalid_byte(c); */
 	/*(optimized for ASCII printable chars to return 0 more quickly)*/
 	c &= 0xFF;
-	return __builtin_expect( (!light_isprint(c)), 0)
-	  && (__builtin_expect( ((unsigned int)(c-0xA0) >= 0xF5-0xA0), 0)
-	      || __builtin_expect( (((c)|0x1) == 0xC1), 0));
+	return _Unsafe(__builtin_expect( (!light_isprint(c)), 0))
+	  && (_Unsafe(__builtin_expect( ((unsigned int)(c-0xA0) >= 0xF5-0xA0), 0))
+	      || _Unsafe(__builtin_expect( (((c)|0x1) == 0xC1), 0)));
 }
 
 #define light_isupper(c) ((uint32_t)(c)-'A' <= 'Z'-'A')
@@ -291,11 +291,11 @@ void buffer_copy_path_len2(buffer * restrict b, const char * restrict s1, size_t
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_has_slash_suffix (const buffer * const b);
+_Safe static inline int buffer_has_slash_suffix (const buffer *_Borrow b);
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_has_pathsep_suffix (const buffer * const b);
+_Safe static inline int buffer_has_pathsep_suffix (const buffer *_Borrow b);
 
 #define BUFFER_INTLEN_PTR(x) (int)buffer_clen(x), (x)->ptr
 #define BUF_PTR_LEN(x)       (x)->ptr, buffer_clen(x)
@@ -308,15 +308,15 @@ static inline int buffer_has_pathsep_suffix (const buffer * const b);
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_is_unset(const buffer *b);
-static inline int buffer_is_unset(const buffer *b) {
+_Safe static inline int buffer_is_unset(const buffer *_Borrow b);
+_Safe static inline int buffer_is_unset(const buffer *_Borrow b) {
     return 0 == b->used;
 }
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_is_blank(const buffer *b);
-static inline int buffer_is_blank(const buffer *b) {
+_Safe static inline int buffer_is_blank(const buffer *_Borrow b);
+_Safe static inline int buffer_is_blank(const buffer *_Borrow b) {
     return b->used < 2; /* buffer_is_blank() || buffer_is_unset() */
 }
 
@@ -331,8 +331,8 @@ _Safe static inline uint32_t buffer_clen (const buffer *_Borrow b) {
 /* buffer space remaining to append string without reallocating */
 __attribute_nonnull__()
 __attribute_pure__
-static inline uint32_t buffer_string_space(const buffer *b);
-static inline uint32_t buffer_string_space(const buffer *b) {
+_Safe static inline uint32_t buffer_string_space(const buffer *_Borrow b);
+_Safe static inline uint32_t buffer_string_space(const buffer *_Borrow b) {
     return b->size ? b->size - (b->used | (0 == b->used)) : 0;
 }
 
@@ -387,12 +387,12 @@ _Safe static inline void buffer_reset(buffer *_Borrow b) {
 	if (b->size > BUFFER_MAX_REUSE_SIZE) buffer_free_ptr(&_Mut *b);
 }
 
-static inline int buffer_has_slash_suffix (const buffer * const b) {
-    return (b->used > 1 && ((const char *)&_Const *b->ptr)[b->used-2] == '/');
+_Safe static inline int buffer_has_slash_suffix (const buffer *_Borrow b) {
+    return (b->used > 1 && _Unsafe(((const char *)&_Const *b->ptr)[b->used-2]) == '/');
 }
 
-static inline int buffer_has_pathsep_suffix (const buffer * const b) {
-    return (b->used > 1 && ((const char *)&_Const *b->ptr)[b->used-2] == '/');
+_Safe static inline int buffer_has_pathsep_suffix (const buffer *_Borrow b) {
+    return (b->used > 1 && _Unsafe(((const char *)&_Const *b->ptr)[b->used-2]) == '/');
 }
 
 
@@ -417,13 +417,13 @@ static inline int buffer_has_pathsep_suffix (const buffer * const b) {
 __attribute_pure__
 static inline int buffer_is_empty(const buffer *b);
 static inline int buffer_is_empty(const buffer *b) {
-	return NULL == b || buffer_is_unset(b);
+	return NULL == b || buffer_is_unset(&_Const *b);
 }
 /* NULL buffer, empty buffer (used == 0) or empty string (used == 1) */
 __attribute_pure__
 static inline int buffer_string_is_empty(const buffer *b);
 static inline int buffer_string_is_empty(const buffer *b) {
-	return NULL == b || buffer_is_blank(b);
+	return NULL == b || buffer_is_blank(&_Const *b);
 }
 
 /* buffer string length without terminating 0 */

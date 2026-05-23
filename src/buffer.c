@@ -446,30 +446,36 @@ _Safe int li_hex2bin (unsigned char * const bin, const size_t binlen, const char
 
 
 __attribute_noinline__
-int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len) {
+_Safe int buffer_eq_icase_ssn(const char *a, const char *b, const size_t len) {
+    /*(top-level const on the char* cursors dropped: the safe zone rejects the
+     * 'const char *const' -> 'const char *' conversion when one is forwarded as
+     * an argument; the qualifier was only a local read-only hint, behavior-neutral)*/
     for (size_t i = 0; i < len; ++i) {
-        unsigned int ca = ((unsigned char *)a)[i];
-        unsigned int cb = ((unsigned char *)b)[i];
-        if (ca != cb && ((ca ^ cb) != 0x20 || !light_isalpha(ca))) return 0;
+        unsigned int ca = _Unsafe(((unsigned char *)a)[i]);
+        unsigned int cb = _Unsafe(((unsigned char *)b)[i]);
+        if (ca != cb && ((ca ^ cb) != 0x20 || !light_isalpha((int)ca))) return 0;
     }
     return 1;
 }
 
-int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen) {
+_Safe int buffer_eq_icase_ss(const char *a, const size_t alen, const char *b, const size_t blen) {
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
     return (alen == blen) ? buffer_eq_icase_ssn(a, b, blen) : 0;
 }
 
-int buffer_eq_icase_slen(const buffer * const b, const char * const s, const size_t slen) {
+_Safe int buffer_eq_icase_slen(const buffer *_Borrow b, const char *s, const size_t slen) {
     /* Note: b must be initialized, i.e. 0 != b->used; uninitialized is not eq*/
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
-    return (b->used == slen + 1) ? buffer_eq_icase_ssn((const char *)&_Const *b->ptr, s, slen) : 0;
+    return (b->used == slen + 1)
+      ? buffer_eq_icase_ssn(_Unsafe((const char *)&_Const *b->ptr), s, slen)
+      : 0;
 }
 
-int buffer_eq_slen(const buffer * const b, const char * const s, const size_t slen) {
+_Safe int buffer_eq_slen(const buffer *_Borrow b, const char *s, const size_t slen) {
     /* Note: b must be initialized, i.e. 0 != b->used; uninitialized is not eq*/
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
-    return (b->used == slen + 1 && 0 == memcmp((const char *)&_Const *b->ptr, s, slen));
+    return (b->used == slen + 1
+            && 0 == _Unsafe(memcmp((const char *)&_Const *b->ptr, s, slen)));
 }
 
 
@@ -477,9 +483,11 @@ int buffer_eq_slen(const buffer * const b, const char * const s, const size_t sl
  * check if two buffer contain the same data
  */
 
-int buffer_is_equal(const buffer *a, const buffer *b) {
+_Safe int buffer_is_equal(const buffer *_Borrow a, const buffer *_Borrow b) {
 	/* 1 = equal; 0 = not equal */
-	return (a->used == b->used && 0 == memcmp((const char *)&_Const *a->ptr, (const char *)&_Const *b->ptr, a->used));
+	return (a->used == b->used
+	        && 0 == _Unsafe(memcmp((const char *)&_Const *a->ptr,
+	                               (const char *)&_Const *b->ptr, a->used)));
 }
 
 
