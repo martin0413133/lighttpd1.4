@@ -187,16 +187,13 @@ data_unset *array_pop(array * const a) {
 #endif
 
 __attribute_pure__
-static int array_caseless_compare(const char * const a, const char * const b, const uint32_t len) {
+_Safe static int array_caseless_compare(const char *a, const char *b, const uint32_t len) {
     for (uint32_t i = 0; i < len; ++i) {
-        unsigned int ca = ((unsigned char *)a)[i];
-        unsigned int cb = ((unsigned char *)b)[i];
+        unsigned int ca = _Unsafe(((unsigned char *)a)[i]);
+        unsigned int cb = _Unsafe(((unsigned char *)b)[i]);
         if (ca == cb) continue;
-
-        /* always lowercase for transitive results */
         if (light_isupper(ca)) ca |= 0x20;
         if (light_isupper(cb)) cb |= 0x20;
-
         if (ca == cb) continue;
         return (int)(ca - cb);
     }
@@ -204,17 +201,17 @@ static int array_caseless_compare(const char * const a, const char * const b, co
 }
 
 __attribute_pure__
-static int array_keycmp(const char * const a, const uint32_t alen, const char * const b, const uint32_t blen) {
+_Safe static int array_keycmp(const char *a, const uint32_t alen, const char *b, const uint32_t blen) {
     return alen < blen ? -1 : alen > blen ? 1 : array_caseless_compare(a, b, blen);
 }
 
 __attribute_cold__
 __attribute_pure__
-static int array_keycmpb(const char * const k, const uint32_t klen, const buffer * const b) {
+_Safe static int array_keycmpb(const char *k, const uint32_t klen, const buffer *_Borrow b) {
     /* key is non-empty (0==b->used), though possibly blank (1==b->used)
      * if inserted into key-value array */
     /*force_assert(b && b->used);*/
-    return array_keycmp(k, klen, (const char *)&_Const *b->ptr, b->used-1);
+    return array_keycmp(k, klen, _Unsafe((const char *)&_Const *b->ptr), b->used-1);
     /*return array_keycmp(k, klen, BUF_PTR_LEN(b));*/
 }
 
@@ -235,7 +232,7 @@ static int32_t array_get_index_ext(const array * const a, const int ext, const c
         /* (compare strings only if ext is 0 for both)*/
         const int e = (ext|x)
           ? ext
-          : array_keycmpb(k, klen, &a->sorted[probe]->key);
+          : array_keycmpb(k, klen, &_Const a->sorted[probe]->key);
         if (e < x)             /* e < [probe] */
             upper = probe;     /* still: lower <= upper */
         else if (e > x)        /* e > [probe] */
