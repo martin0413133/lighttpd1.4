@@ -221,18 +221,21 @@ _Safe static int array_keycmpb(const char *k, const uint32_t klen, const buffer 
  */
 __attribute_hot__
 __attribute_pure__
-static int32_t array_get_index_ext(const array * const a, const int ext, const char * const k, const uint32_t klen) {
+_Safe static int32_t array_get_index_ext(const array *_Borrow a, const int ext, const char * const k, const uint32_t klen) {
     /* invariant: [lower-1] < probe < [upper]
      * invariant: 0 <= lower <= upper <= a->used
      */
     uint_fast32_t lower = 0, upper = a->used;
     while (lower != upper) {
         const uint_fast32_t probe = (lower + upper) / 2;
-        const int x = ((data_string *)a->sorted[probe])->ext;
-        /* (compare strings only if ext is 0 for both)*/
-        const int e = (ext|x)
-          ? ext
-          : array_keycmpb(k, klen, &_Const a->sorted[probe]->key);
+        int e, x;
+        _Unsafe {
+            x = ((data_string *)a->sorted[probe])->ext;
+            /* (compare strings only if ext is 0 for both)*/
+            e = (ext|x)
+              ? ext
+              : array_keycmpb(k, klen, &_Const a->sorted[probe]->key);
+        }
         if (e < x)             /* e < [probe] */
             upper = probe;     /* still: lower <= upper */
         else if (e > x)        /* e > [probe] */
@@ -244,9 +247,10 @@ static int32_t array_get_index_ext(const array * const a, const int ext, const c
     return -(int)lower - 1;
 }
 
-data_unset *array_get_element_klen_ext(const array * const a, const int ext, const char *key, const uint32_t klen) {
-    const int32_t ipos = array_get_index_ext(a, ext, key, klen);
-    return ipos >= 0 ? a->sorted[ipos] : NULL;
+_Safe data_unset *array_get_element_klen_ext(const array *_Borrow a, const int ext, const char *key, const uint32_t klen) {
+    const int32_t ipos = array_get_index_ext(&_Const *a, ext, key, klen);
+    data_unset *du = _Unsafe(ipos >= 0 ? a->sorted[ipos] : nullptr);
+    return du;
 }
 
 /* returns pos into a->sorted[] which contains copy of data (ptr) in a->data[]
@@ -255,19 +259,22 @@ data_unset *array_get_element_klen_ext(const array * const a, const int ext, con
  */
 __attribute_hot__
 __attribute_pure__
-static int32_t array_get_index(const array * const a, const char * const k, const uint32_t klen) {
+_Safe static int32_t array_get_index(const array *_Borrow a, const char * const k, const uint32_t klen) {
     /* invariant: [lower-1] < probe < [upper]
      * invariant: 0 <= lower <= upper <= a->used
      */
     uint_fast32_t lower = 0, upper = a->used;
     while (lower != upper) {
         uint_fast32_t probe = (lower + upper) / 2;
-        const buffer * const b = &a->sorted[probe]->key;
-        /* key is non-empty (0==b->used), though possibly blank (1==b->used),
-         * if inserted into key-value array */
-        /*force_assert(b && b->used);*/
-        int cmp = array_keycmp(k, klen, (const char *)&_Const *b->ptr, b->used-1);
-        /*int cmp = array_keycmp(k, klen, BUF_PTR_LEN(b));*/
+        int cmp;
+        _Unsafe {
+            const buffer * const b = &a->sorted[probe]->key;
+            /* key is non-empty (0==b->used), though possibly blank (1==b->used),
+             * if inserted into key-value array */
+            /*force_assert(b && b->used);*/
+            cmp = array_keycmp(k, klen, (const char *)&_Const *b->ptr, b->used-1);
+            /*int cmp = array_keycmp(k, klen, BUF_PTR_LEN(b));*/
+        }
         if (cmp < 0)           /* key < [probe] */
             upper = probe;     /* still: lower <= upper */
         else if (cmp > 0)      /* key > [probe] */
@@ -280,19 +287,21 @@ static int32_t array_get_index(const array * const a, const char * const k, cons
 }
 
 __attribute_hot__
-const data_unset *array_get_element_klen(const array * const a, const char *key, const uint32_t klen) {
-    const int32_t ipos = array_get_index(a, key, klen);
-    return ipos >= 0 ? a->sorted[ipos] : NULL;
+_Safe const data_unset *array_get_element_klen(const array *_Borrow a, const char *key, const uint32_t klen) {
+    const int32_t ipos = array_get_index(&_Const *a, key, klen);
+    const data_unset *du = _Unsafe(ipos >= 0 ? (const data_unset *)a->sorted[ipos] : nullptr);
+    return du;
 }
 
 /* non-const (data_config *) for configparser.y (not array_get_element_klen())*/
-data_unset *array_get_data_unset(const array * const a, const char *key, const uint32_t klen) {
-    const int32_t ipos = array_get_index(a, key, klen);
-    return ipos >= 0 ? a->sorted[ipos] : NULL;
+_Safe data_unset *array_get_data_unset(const array *_Borrow a, const char *key, const uint32_t klen) {
+    const int32_t ipos = array_get_index(&_Const *a, key, klen);
+    data_unset *du = _Unsafe(ipos >= 0 ? a->sorted[ipos] : nullptr);
+    return du;
 }
 
 data_unset *array_extract_element_klen(array * const a, const char *key, const uint32_t klen) {
-    const int32_t ipos = array_get_index(a, key, klen);
+    const int32_t ipos = array_get_index(&_Const *a, key, klen);
     if (ipos < 0) return NULL;
 
     /* remove entry from a->sorted: move everything after pos one step left */
@@ -385,7 +394,7 @@ static data_string * array_insert_string_at_pos(array * const a, const uint_fast
 
 __attribute_hot__
 buffer * array_get_buf_ptr_ext(array * const a, const int ext, const char * const k, const uint32_t klen) {
-    int32_t ipos = array_get_index_ext(a, ext, k, klen);
+    int32_t ipos = array_get_index_ext(&_Const *a, ext, k, klen);
     if (ipos >= 0) return &((data_string *)a->sorted[ipos])->value;
 
     data_string * const ds = array_insert_string_at_pos(a, (uint32_t)(-ipos-1));
@@ -396,7 +405,7 @@ buffer * array_get_buf_ptr_ext(array * const a, const int ext, const char * cons
 }
 
 int * array_get_int_ptr(array * const a, const char * const k, const uint32_t klen) {
-    int32_t ipos = array_get_index(a, k, klen);
+    int32_t ipos = array_get_index(&_Const *a, k, klen);
     if (ipos >= 0) return &((data_integer *)a->sorted[ipos])->value;
 
     data_integer * const di =array_insert_integer_at_pos(a,(uint32_t)(-ipos-1));
@@ -406,7 +415,7 @@ int * array_get_int_ptr(array * const a, const char * const k, const uint32_t kl
 }
 
 buffer * array_get_buf_ptr(array * const a, const char * const k, const uint32_t klen) {
-    int32_t ipos = array_get_index(a, k, klen);
+    int32_t ipos = array_get_index(&_Const *a, k, klen);
     if (ipos >= 0) return &((data_string *)a->sorted[ipos])->value;
 
     data_string * const ds = array_insert_string_at_pos(a, (uint32_t)(-ipos-1));
@@ -432,7 +441,7 @@ static data_unset **array_find_or_insert(array * const a, data_unset * const ent
     }
 
     /* try to find the entry */
-    const int32_t ipos = array_get_index(a, (const char *)&_Const *entry->key.ptr,
+    const int32_t ipos = array_get_index(&_Const *a, (const char *)&_Const *entry->key.ptr,
                                             buffer_clen(&_Const entry->key));
     if (ipos >= 0) return &a->sorted[ipos];
 
@@ -471,34 +480,42 @@ void array_insert_unique(array * const a, data_unset * const entry) {
 	}
 }
 
-int array_is_vlist(const array * const a) {
+_Safe int array_is_vlist(const array *_Borrow a) {
 	for (uint32_t i = 0; i < a->used; ++i) {
-		data_unset *du = a->data[i];
-		if (!buffer_is_unset(&_Const du->key) || du->type != TYPE_STRING) return 0;
+		_Unsafe {
+			data_unset *du = a->data[i];
+			if (!buffer_is_unset(&_Const du->key) || du->type != TYPE_STRING) return 0;
+		}
 	}
 	return 1;
 }
 
-int array_is_kvany(const array * const a) {
+_Safe int array_is_kvany(const array *_Borrow a) {
 	for (uint32_t i = 0; i < a->used; ++i) {
-		data_unset *du = a->data[i];
-		if (buffer_is_unset(&_Const du->key)) return 0;
+		_Unsafe {
+			data_unset *du = a->data[i];
+			if (buffer_is_unset(&_Const du->key)) return 0;
+		}
 	}
 	return 1;
 }
 
-int array_is_kvarray(const array * const a) {
+_Safe int array_is_kvarray(const array *_Borrow a) {
 	for (uint32_t i = 0; i < a->used; ++i) {
-		data_unset *du = a->data[i];
-		if (buffer_is_unset(&_Const du->key) || du->type != TYPE_ARRAY) return 0;
+		_Unsafe {
+			data_unset *du = a->data[i];
+			if (buffer_is_unset(&_Const du->key) || du->type != TYPE_ARRAY) return 0;
+		}
 	}
 	return 1;
 }
 
-int array_is_kvstring(const array * const a) {
+_Safe int array_is_kvstring(const array *_Borrow a) {
 	for (uint32_t i = 0; i < a->used; ++i) {
-		data_unset *du = a->data[i];
-		if (buffer_is_unset(&_Const du->key) || du->type != TYPE_STRING) return 0;
+		_Unsafe {
+			data_unset *du = a->data[i];
+			if (buffer_is_unset(&_Const du->key) || du->type != TYPE_STRING) return 0;
+		}
 	}
 	return 1;
 }
@@ -509,151 +526,156 @@ int array_is_kvstring(const array * const a) {
  * behavior, the interface distinctions are useful to add clarity to the code,
  * and the specialized routines run slightly faster */
 
-data_unset *
-array_match_key_prefix_klen (const array * const a, const char * const s, const uint32_t slen)
+_Safe data_unset *
+array_match_key_prefix_klen (const array *_Borrow a, const char * const s, const uint32_t slen)
 {
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const key = &a->data[i]->key;
+        data_unset *du = _Unsafe(a->data[i]);
+        const buffer *_Borrow key = _Unsafe(&_Const du->key);
         const uint32_t klen = buffer_clen(&_Const *key);
-        if (klen <= slen && 0 == memcmp(s, (const char *)&_Const *key->ptr, klen))
-            return a->data[i];
+        if (klen <= slen && 0 == _Unsafe(memcmp(s, (const char *)&_Const *key->ptr, klen)))
+            return du;
     }
-    return NULL;
+    return nullptr;
 }
 
-data_unset *
-array_match_key_prefix_nc_klen (const array * const a, const char * const s, const uint32_t slen)
+_Safe data_unset *
+array_match_key_prefix_nc_klen (const array *_Borrow a, const char * const s, const uint32_t slen)
 {
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const key = &a->data[i]->key;
+        data_unset *du = _Unsafe(a->data[i]);
+        const buffer *_Borrow key = _Unsafe(&_Const du->key);
         const uint32_t klen = buffer_clen(&_Const *key);
-        if (klen <= slen && buffer_eq_icase_ssn(s, (const char *)&_Const *key->ptr, klen))
-            return a->data[i];
+        if (klen <= slen && _Unsafe(buffer_eq_icase_ssn(s, (const char *)&_Const *key->ptr, klen)))
+            return du;
     }
-    return NULL;
+    return nullptr;
 }
 
-data_unset *
-array_match_key_prefix (const array * const a, const buffer * const b)
+_Safe data_unset *
+array_match_key_prefix (const array *_Borrow a, const buffer *_Borrow b)
 {
   #ifdef __clang_analyzer__
     force_assert(b);
   #endif
-    return array_match_key_prefix_klen(a, (const char *)&_Const *b->ptr,
+    return array_match_key_prefix_klen(&_Const *a, _Unsafe((const char *)&_Const *b->ptr),
                                           buffer_clen(&_Const *b));
 }
 
-data_unset *
-array_match_key_prefix_nc (const array * const a, const buffer * const b)
+_Safe data_unset *
+array_match_key_prefix_nc (const array *_Borrow a, const buffer *_Borrow b)
 {
-    return array_match_key_prefix_nc_klen(a, (const char *)&_Const *b->ptr,
+    return array_match_key_prefix_nc_klen(&_Const *a, _Unsafe((const char *)&_Const *b->ptr),
                                              buffer_clen(&_Const *b));
 }
 
-const buffer *
-array_match_value_prefix (const array * const a, const buffer * const b)
+_Safe const buffer *
+array_match_value_prefix (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const value = &((data_string *)a->data[i])->value;
+        const buffer *_Borrow value = _Unsafe(&_Const ((data_string *)a->data[i])->value);
         const uint32_t vlen = buffer_clen(&_Const *value);
-        if (vlen <= blen && 0 == memcmp((const char *)&_Const *b->ptr,
-                                        (const char *)&_Const *value->ptr, vlen))
-            return value;
+        if (vlen <= blen && 0 == _Unsafe(memcmp((const char *)&_Const *b->ptr,
+                                        (const char *)&_Const *value->ptr, vlen)))
+            return _Unsafe((const buffer *)&((data_string *)a->data[i])->value);
     }
-    return NULL;
+    return nullptr;
 }
 
-const buffer *
-array_match_value_prefix_nc (const array * const a, const buffer * const b)
+_Safe const buffer *
+array_match_value_prefix_nc (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const value = &((data_string *)a->data[i])->value;
+        const buffer *_Borrow value = _Unsafe(&_Const ((data_string *)a->data[i])->value);
         const uint32_t vlen = buffer_clen(&_Const *value);
-        if (vlen <= blen && buffer_eq_icase_ssn((const char *)&_Const *b->ptr,
-                                                (const char *)&_Const *value->ptr, vlen))
-            return value;
+        if (vlen <= blen && _Unsafe(buffer_eq_icase_ssn((const char *)&_Const *b->ptr,
+                                                (const char *)&_Const *value->ptr, vlen)))
+            return _Unsafe((const buffer *)&((data_string *)a->data[i])->value);
     }
-    return NULL;
+    return nullptr;
 }
 
-data_unset *
-array_match_key_suffix (const array * const a, const buffer * const b)
+_Safe data_unset *
+array_match_key_suffix (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
-    const char * const end = (const char *)&_Const *b->ptr + blen;
+    const char * end = _Unsafe((const char *)&_Const *b->ptr + blen);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const key = &a->data[i]->key;
+        data_unset *du = _Unsafe(a->data[i]);
+        const buffer *_Borrow key = _Unsafe(&_Const du->key);
         const uint32_t klen = buffer_clen(&_Const *key);
-        if (klen <= blen && 0 == memcmp(end - klen, (const char *)&_Const *key->ptr, klen))
-            return a->data[i];
+        if (klen <= blen && 0 == _Unsafe(memcmp(end - klen, (const char *)&_Const *key->ptr, klen)))
+            return du;
     }
-    return NULL;
+    return nullptr;
 }
 
-data_unset *
-array_match_key_suffix_nc (const array * const a, const buffer * const b)
+_Safe data_unset *
+array_match_key_suffix_nc (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
-    const char * const end = (const char *)&_Const *b->ptr + blen;
+    const char * end = _Unsafe((const char *)&_Const *b->ptr + blen);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const key = &a->data[i]->key;
+        data_unset *du = _Unsafe(a->data[i]);
+        const buffer *_Borrow key = _Unsafe(&_Const du->key);
         const uint32_t klen = buffer_clen(&_Const *key);
-        if (klen <= blen && buffer_eq_icase_ssn(end - klen, (const char *)&_Const *key->ptr, klen))
-            return a->data[i];
+        if (klen <= blen && _Unsafe(buffer_eq_icase_ssn(end - klen, (const char *)&_Const *key->ptr, klen)))
+            return du;
     }
-    return NULL;
+    return nullptr;
 }
 
-const buffer *
-array_match_value_suffix (const array * const a, const buffer * const b)
+_Safe const buffer *
+array_match_value_suffix (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
-    const char * const end = (const char *)&_Const *b->ptr + blen;
+    const char * end = _Unsafe((const char *)&_Const *b->ptr + blen);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const value = &((data_string *)a->data[i])->value;
+        const buffer *_Borrow value = _Unsafe(&_Const ((data_string *)a->data[i])->value);
         const uint32_t vlen = buffer_clen(&_Const *value);
-        if (vlen <= blen && 0 == memcmp(end - vlen, (const char *)&_Const *value->ptr, vlen))
-            return value;
+        if (vlen <= blen && 0 == _Unsafe(memcmp(end - vlen, (const char *)&_Const *value->ptr, vlen)))
+            return _Unsafe((const buffer *)&((data_string *)a->data[i])->value);
     }
-    return NULL;
+    return nullptr;
 }
 
-const buffer *
-array_match_value_suffix_nc (const array * const a, const buffer * const b)
+_Safe const buffer *
+array_match_value_suffix_nc (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
-    const char * const end = (const char *)&_Const *b->ptr + blen;
+    const char * end = _Unsafe((const char *)&_Const *b->ptr + blen);
 
     for (uint32_t i = 0; i < a->used; ++i) {
-        const buffer * const value = &((data_string *)a->data[i])->value;
+        const buffer *_Borrow value = _Unsafe(&_Const ((data_string *)a->data[i])->value);
         const uint32_t vlen = buffer_clen(&_Const *value);
-        if (vlen <= blen && buffer_eq_icase_ssn(end - vlen, (const char *)&_Const *value->ptr, vlen))
-            return value;
+        if (vlen <= blen && _Unsafe(buffer_eq_icase_ssn(end - vlen, (const char *)&_Const *value->ptr, vlen)))
+            return _Unsafe((const buffer *)&((data_string *)a->data[i])->value);
     }
-    return NULL;
+    return nullptr;
 }
 
-data_unset *
-array_match_path_or_ext (const array * const a, const buffer * const b)
+_Safe data_unset *
+array_match_path_or_ext (const array *_Borrow a, const buffer *_Borrow b)
 {
     const uint32_t blen = buffer_clen(&_Const *b);
 
     for (uint32_t i = 0; i < a->used; ++i) {
         /* check extension in the form "^/path" or ".ext$" */
-        const buffer * const key = &a->data[i]->key;
+        data_unset *du = _Unsafe(a->data[i]);
+        const buffer *_Borrow key = _Unsafe(&_Const du->key);
         const uint32_t klen = buffer_clen(&_Const *key);
-        const char * const kp = (const char *)&_Const *key->ptr;
-        const char * const bp = (const char *)&_Const *b->ptr;
+        const char * kp = _Unsafe((const char *)&_Const *key->ptr);
+        const char * bp = _Unsafe((const char *)&_Const *b->ptr);
         if (klen <= blen
-            && 0 == memcmp((*kp == '/' ? bp : bp + blen - klen), kp, klen))
-            return a->data[i];
+            && 0 == _Unsafe(memcmp((*kp == '/' ? bp : bp + blen - klen), kp, klen)))
+            return du;
     }
-    return NULL;
+    return nullptr;
 }

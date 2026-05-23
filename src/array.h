@@ -81,29 +81,29 @@ data_unset *array_pop(array *a); /* only works on "simple" lists with autogenera
 
 __attribute_cold__
 __attribute_pure__
-int array_is_vlist(const array *a);
+_Safe int array_is_vlist(const array *_Borrow a);
 
 __attribute_cold__
 __attribute_pure__
-int array_is_kvany(const array *a);
+_Safe int array_is_kvany(const array *_Borrow a);
 
 __attribute_cold__
 __attribute_pure__
-int array_is_kvarray(const array *a);
+_Safe int array_is_kvarray(const array *_Borrow a);
 
 __attribute_cold__
 __attribute_pure__
-int array_is_kvstring(const array *a);
+_Safe int array_is_kvstring(const array *_Borrow a);
 
 __attribute_pure__
-data_unset *array_get_element_klen_ext(const array *a, int ext, const char *key, uint32_t klen);
+_Safe data_unset *array_get_element_klen_ext(const array *_Borrow a, int ext, const char *key, uint32_t klen);
 
 __attribute_pure__
-const data_unset *array_get_element_klen(const array *a, const char *key, uint32_t klen);
+_Safe const data_unset *array_get_element_klen(const array *_Borrow a, const char *key, uint32_t klen);
 
 __attribute_cold__
 __attribute_pure__
-data_unset *array_get_data_unset(const array *a, const char *key, uint32_t klen);
+_Safe data_unset *array_get_data_unset(const array *_Borrow a, const char *key, uint32_t klen);
 
 __attribute_cold__
 data_unset *array_extract_element_klen(array *a, const char *key, uint32_t klen); /* removes found entry from array */
@@ -130,36 +130,36 @@ __attribute_nonnull__()
 void array_replace(array *a, data_unset *entry);
 
 __attribute_pure__
-data_unset * array_match_key_prefix_klen (const array * const a, const char * const s, const uint32_t slen);
+_Safe data_unset * array_match_key_prefix_klen (const array *_Borrow a, const char * const s, const uint32_t slen);
 
 __attribute_pure__
-data_unset * array_match_key_prefix_nc_klen (const array * const a, const char * const s, const uint32_t slen);
+_Safe data_unset * array_match_key_prefix_nc_klen (const array *_Borrow a, const char * const s, const uint32_t slen);
 
 __attribute_pure__
-data_unset * array_match_key_prefix (const array * const a, const buffer * const b);
+_Safe data_unset * array_match_key_prefix (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-data_unset * array_match_key_prefix_nc (const array * const a, const buffer * const b);
+_Safe data_unset * array_match_key_prefix_nc (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-const buffer * array_match_value_prefix (const array * const a, const buffer * const b);
+_Safe const buffer * array_match_value_prefix (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-const buffer * array_match_value_prefix_nc (const array * const a, const buffer * const b);
+_Safe const buffer * array_match_value_prefix_nc (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-data_unset * array_match_key_suffix (const array * const a, const buffer * const b);
+_Safe data_unset * array_match_key_suffix (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-data_unset * array_match_key_suffix_nc (const array * const a, const buffer * const b);
+_Safe data_unset * array_match_key_suffix_nc (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-const buffer * array_match_value_suffix (const array * const a, const buffer * const b);
+_Safe const buffer * array_match_value_suffix (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-const buffer * array_match_value_suffix_nc (const array * const a, const buffer * const b);
+_Safe const buffer * array_match_value_suffix_nc (const array *_Borrow a, const buffer *_Borrow b);
 
 __attribute_pure__
-data_unset * array_match_path_or_ext (const array * const a, const buffer * const b);
+_Safe data_unset * array_match_path_or_ext (const array *_Borrow a, const buffer *_Borrow b);
 
 #endif

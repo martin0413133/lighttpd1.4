@@ -18,5 +18,13 @@
 #define _Const
 #define _Nullable
 #define _Nonnull
+/* BSC's typed null literal. In safe zones BSC requires nullptr (not the
+ * void*-typed NULL macro), so a bare `return nullptr;` converts to the
+ * function's concrete pointer return type without a forbidden void*->T* cast.
+ * Under plain C (GCC builds) map it to NULL so dual-valid .c files still
+ * compile. Guarded so a C23 toolchain's built-in nullptr is left intact. */
+#ifndef nullptr
+#define nullptr NULL
+#endif
 #endif
 #endif /* LI_BSC_COMPAT_H */
