@@ -32,13 +32,13 @@ typedef struct {
 /* create new buffer; either empty or copy given data */
 __attribute_malloc__
 __attribute_returns_nonnull__
-buffer *_Owned buffer_init(void);
+_Safe buffer *_Owned buffer_init(void);
 
-void buffer_free(buffer *_Owned _Nullable b); /* b can be NULL */
+_Safe void buffer_free(buffer *_Owned _Nullable b); /* b can be NULL */
 
 /* reset b. if NULL != b && NULL != src, move src content to b. reset src. */
 __attribute_nonnull__()
-void buffer_move(buffer *_Borrow restrict b, buffer *_Borrow restrict src);
+_Safe void buffer_move(buffer *_Borrow restrict b, buffer *_Borrow restrict src);
 
 /* make sure buffer is large enough to store a string of given size
  * and a terminating zero.
@@ -195,7 +195,7 @@ _Safe void buffer_urldecode_path(buffer *_Borrow b);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_is_valid_UTF8(const buffer *b);
+_Safe int buffer_is_valid_UTF8(const buffer *_Borrow b);
 
 __attribute_nonnull__()
 _Safe void buffer_path_simplify(buffer *_Borrow b);
@@ -287,7 +287,7 @@ _Safe static inline int light_iscntrl_or_utf8_invalid_byte(int c) {
 
 
 _Safe void buffer_append_path_len(buffer *_Borrow restrict b, const char *_Borrow restrict a, size_t alen); /* join strings with '/', if '/' not present */
-void buffer_copy_path_len2(buffer * restrict b, const char * restrict s1, size_t len1, const char * restrict s2, size_t len2);
+_Safe void buffer_copy_path_len2(buffer *_Borrow restrict b, const char *_Borrow restrict s1, size_t len1, const char *_Borrow restrict s2, size_t len2);
 
 __attribute_nonnull__()
 __attribute_pure__

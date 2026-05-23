@@ -282,12 +282,13 @@ _Safe void buffer_append_path_len(buffer *_Borrow restrict b, const char *_Borro
     _Unsafe { s[alen] = '\0'; memcpy(s, ap, alen); }
 }
 
-void
-buffer_copy_path_len2 (buffer * const restrict b, const char * const restrict s1, size_t len1, const char * const restrict s2, size_t len2)
+_Safe void
+buffer_copy_path_len2 (buffer *_Borrow restrict b, const char *_Borrow restrict s1, size_t len1, const char *_Borrow restrict s2, size_t len2)
 {
     /*(similar to buffer_copy_string_len(b, s1, len1) but combined allocation)*/
-    memcpy(buffer_string_prepare_copy(&_Mut *b, len1+len2+1), s1, len1);
-    b->used = len1 + 1;                    /*('\0' byte will be written below)*/
+    char *d = buffer_string_prepare_copy(&_Mut *b, len1+len2+1);
+    _Unsafe memcpy(d, (const char *)&_Const *s1, len1);
+    b->used = (uint32_t)(len1 + 1);        /*('\0' byte will be written below)*/
 
     buffer_append_path_len(&_Mut *b, &_Const *s2, len2);/*(choice: not inlined, special-cased)*/
 }
@@ -930,10 +931,13 @@ _Safe void buffer_urldecode_path(buffer * const _Borrow b) {
     _Unsafe { b->used = (uint32_t)(dst - bp) + 1; }
 }
 
-int buffer_is_valid_UTF8(const buffer *b) {
+_Safe int buffer_is_valid_UTF8(const buffer *_Borrow b) {
     /* https://www.w3.org/International/questions/qa-forms-utf-8 */
     /*assert(b->used);*//*(b->ptr must exist and be '\0'-terminated)*/
     const unsigned char *c = _Unsafe((const unsigned char *)(const char *)&_Const *b->ptr);
+    /*(whole walk operates on the raw cursor 'c': deref, subscript, and pointer
+     * arithmetic are all unavailable in the safe zone, so one minimal escape)*/
+    _Unsafe {
     while (*c) {
 
         /*(note: includes ctrls)*/
@@ -960,6 +964,7 @@ int buffer_is_valid_UTF8(const buffer *b) {
             &&       0x80 <= c[3] && c[3] <= 0xbf ) { c+=4; continue; }
 
         return 0; /* invalid */
+    }
     }
     return 1; /* valid */
 }
