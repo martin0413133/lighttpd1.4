@@ -77,7 +77,7 @@ Legend: ✅ done · 📝 spec written · ⬜ not started · ⚠ high risk (may r
 |---|--------|----:|------------------------------|---------------|--------|
 | 1 | `buffer` | 1100 | — | central growable byte buffer; `_Owned ptr` | ✅ done (merged) |
 | 2 | `base64` | 175 | — (leaf) | encode/decode tables (raw cursor) | ⬜ |
-| 3 | `array` | 654 | buffer, ck | C-OO `data_unset` vtable + downcasts; owning `data[]` vs aliasing `sorted[]` | 📝 spec written |
+| 3 | `array` | 654 | buffer, ck | C-OO `data_unset` vtable + downcasts; owning `data[]` vs aliasing `sorted[]` | ✅ done (Approach A; 28 fns `_Safe`, dual-valid) |
 | 4 | `http_kv` | 110 | buffer | well-known method/status string tables | ⬜ |
 | 5 | `burl` | 536 | base64, buffer | URL encode/decode (raw cursor work like buffer encode) | ⬜ |
 | 6 | `log` | 507 | ck, fdlog | logging; variadic/format seams (translate w/ `fdlog_maint` companion) | ⬜ |
@@ -167,7 +167,12 @@ memory-safety value, since every upper layer flows data through those structures
 
 ## 7. Immediate next action
 
-Proceed with **`array` (#3)**: its spec is written and approved. Next step is `writing-plans`
-to produce the task-by-task implementation plan, then execute → verify A–D → merge, then tick the
-status table above and continue Tier 0 with the pure-leaf utilities (`base64` #2, `http_kv` #4)
-before the heavier `chunk` (#11).
+**`array` (#3) is complete** (Approach A; spec §12 Outcome; A–D green; dual-valid). Next:
+continue Tier 0 with the pure-leaf utilities — **`base64` (#2)** and **`http_kv` (#4)** are the
+smallest, lowest-risk next targets — then `burl`/`log`/`sock_addr`/`http_date`/`http_header`/
+`keyvalue`, leaving the heavier `chunk` (#11) for last in the tier. Each follows the same
+spec → writing-plans → subagent-driven execute → verify A–D → merge → tick cycle.
+Key lesson banked from `array` for every later module: the re-borrow cascade from an
+already-annotated dependency header is larger than the `->ptr` sites — it hits every `&field`
+buffer-API arg and every `static inline` body in the consuming header, so budget the
+owned-correctness pivot accordingly.

@@ -52,12 +52,12 @@ ls build-cmake/build/config.h
 Expected: the file exists (generated during Phase 1). If missing, regenerate:
 `cmake -S . -B build-cmake -Wno-dev -DWITH_PCRE2=OFF -DWITH_PCRE=OFF`.
 
-- [ ] **Step 2: Verify the un-annotated `array.c` borrow-checks clean (baseline)**
+- [ ] **Step 2: Characterize the baseline `-x bsc` state (it is NOT green yet — that is expected)**
 
 Run THE VERIFY COMMAND.
-Expected: exit 0, no output. (Confirms `array.c`'s transitive includes — `array.h`, `buffer.h`, `ck.h`, libc — parse under `-x bsc` before any annotation. `buffer.h` is already annotated + dual-valid from Phase 1.)
+Expected: it **FAILS** (exit 1) with **buffer-API cascade errors only** — "incompatible `_Borrow` types, cannot cast `buffer *` to `… *_Borrow`" on `&field` arguments, and "incompatible `_Owned` types" on `free(x.ptr)`. This is correct and expected: `buffer.h` is already annotated (Phase 1), so under `-x bsc` every plain `&field` passed to a now-`_Borrow` buffer function and every `free(x->ptr)` is rejected — *even though `array.c` itself is un-annotated*. Task 2 fixes this cascade; the first `-x bsc`-green state is the **output of Task 2**, not Task 1.
 
-If it fails because `ck.h` does not parse under `-x bsc`, STOP and report — that is a prerequisite gap (spec §9 risk).
+**The only thing to confirm here:** the errors are the buffer-API cascade (`_Borrow`/`_Owned` mismatches at call sites), **not** header-parse errors. If instead you see a parse error mentioning `ck.h` or a missing/unparseable header, STOP and report BLOCKED — that is a real prerequisite gap. Otherwise the transitive headers parse fine and you may proceed.
 
 - [ ] **Step 3: Add the shim include to `array.h`**
 
@@ -67,61 +67,57 @@ In `src/array.h`, immediately after `#include "first.h"` (line 3), add:
 ```
 (`array.h` also includes `buffer.h` which includes the shim, but adding it explicitly keeps `array.h`'s own annotations valid regardless of include order.)
 
-- [ ] **Step 4: Re-verify and confirm includers + `array.c` itself still parse**
+- [ ] **Step 4: Confirm `array.c` and the includers stay dual-valid under gcc**
 
+The `-x bsc` state is intentionally not green until Task 2. What MUST hold at Task 1 is plain-C dual-validity (the shim is a no-op under gcc; nothing is annotated yet):
 ```sh
-# borrow-check (BSC)
-~/bsc/llvm-project/install/bin/clang -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc \
-  -I/home/zly/bsc/llvm-project/install/include/libcbs -Wno-nullability-completeness \
-  -fsyntax-only src/array.c
-echo "bsc syntax exit $?"
-# array.c still valid plain C (dual-valid bonus)
+# array.c still valid plain C
 gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -fsyntax-only src/array.c
 echo "gcc array.c exit $?"
-# one includer unaffected
+# one includer unaffected by the new array.h include
 gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -fsyntax-only src/http_header.c
 echo "gcc http_header.c exit $?"
 ```
-Expected: all exit 0 (shim is a no-op; nothing annotated yet).
+Expected: both exit 0.
 
-- [ ] **Step 5: Establish the behavioral-parity baseline (green before changes)**
+- [ ] **Step 5: Note the parity-runner form for Task 2 (do not run it yet)**
 
-`test_array.c` does `#include "array.c"`; the parity runner swaps that to `#include "array.h"` in a throwaway copy and links the BSC-compiled object. Confirm it passes on the un-annotated file:
-```sh
-BSC=~/bsc/llvm-project/install/bin/clang
-LIBCBS=/home/zly/bsc/llvm-project/install/include/libcbs
-LIBDIR=/home/zly/bsc/llvm-project/install/lib; W=/tmp/bsc_test_array; mkdir -p $W
-$BSC -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -I$LIBCBS \
-  -Wno-nullability-completeness -c src/array.c  -o $W/array.o
-$BSC -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -I$LIBCBS \
-  -Wno-nullability-completeness -c src/buffer.c -o $W/buffer.o
-sed 's|#include "array.c"|#include "array.h"|' src/t/test_array.c > $W/ta.c
-printf 'void test_array(void);\nint main(void){test_array();return 0;}\n' > $W/m.c
-gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c $W/ta.c -o $W/ta.o
-gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c src/ck.c -o $W/ck.o
-gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c $W/m.c  -o $W/m.o
-$BSC $W/ta.o $W/array.o $W/buffer.o $W/ck.o $W/m.o -L$LIBDIR -lstdcbs -o $W/run && $W/run
-echo "parity baseline exit $?"
-```
-Expected: `parity baseline exit 0`. If `test_array.c` fails to compile after the include swap because it references a *static* `array.c` function, fall back to the white-box form: keep `#include "array.c"`, compile that throwaway TU under `-x bsc`, and link it directly (do not also compile `array.o` separately). Note which form you used; reuse it in Task 6.
+The behavioral-parity runner cannot run until `array.c` compiles under `-x bsc` (first achieved at the end of Task 2). For Task 2's benefit, just **check** which form `test_array.c` needs: if `grep -n 'array_' src/t/test_array.c` shows only public API (`array_get_int_ptr`, `array_insert_value`, `array_set_key_value`, `array_init`, `array_free`, …), the `#include "array.c"`→`"array.h"` swap will work; if it references a `static` function, the white-box `#include "array.c"` form is required. Record which applies. (The full parity recipe lives in Task 2 Step 9 and Task 6 Step 3.)
 
 - [ ] **Step 6: Commit**
 
 ```sh
 git add src/array.h
-git commit -m "bsc(array): add shim include; baseline borrow-check + parity green"
+git commit -m "bsc(array): add shim include to array.h (scaffold; dual-valid under gcc)"
 ```
 
 ---
 
 ## Task 2: Atomic owned-correctness pivot (embedded-buffer cleanup + every `->ptr` site)
 
-This is the atomic change: it makes the **whole file** owned-correct so it compiles under `-x bsc`, without marking anything `_Safe` yet. Functions stay non-`_Safe`; `memcmp` calls stay bare (no `_Unsafe` wrap needed in non-`_Safe` bodies). Run THE VERIFY COMMAND after each step; the file need only be fully green at the final step.
+This is the atomic change: it makes the **whole file** owned-correct so it compiles under `-x bsc`, without marking anything `_Safe` yet. It has **three** kinds of fix, all forced by the already-annotated `buffer.h`: (a) the `&field` → `&_Mut`/`&_Const` **re-borrow cascade** at every buffer-API call site; (b) `free(x.ptr)` → `buffer_free_ptr`; (c) `x->ptr` value-reads → borrow-cast. Functions stay non-`_Safe`; `memcmp` calls stay bare (no `_Unsafe` wrap needed in non-`_Safe` bodies). Run THE VERIFY COMMAND after each step; the file need only be fully green at the final step (Step 9), which is also the **first** `-x bsc`-green state and the first time the parity runner can execute.
+
+**Why the cascade (read first):** under `-x bsc`, `buffer.h`'s functions are `_Safe` with `_Borrow` params and `buffer.ptr` is `_Owned`. A raw `&field` (plain address-of) is **not** a `_Borrow`, and a raw `buffer *` pointer is not either — so `buffer_is_unset(&src->key)`, `buffer_clen(key)`, `buffer_copy_buffer(&ds->key, …)`, etc. all fail with "incompatible `_Borrow` types" until rewritten. These re-borrows are mechanical and behavior-neutral (they erase at codegen), and they are valid in non-`_Safe` context (Phase 1 did the same in non-`_Safe` `buffer_is_empty`).
 
 **Files:**
-- Modify: `src/array.c` (the 3 `data_*_free` functions + `array_reset_data_strings`; the 16 `->ptr` read sites)
+- Modify: `src/array.c` (every buffer-API call site; the 3 `data_*_free` functions; the 16 `->ptr` read sites)
+- Modify: `src/array.h` (the `array_set_key_value` `static inline` *body* only — re-borrow its buffer call; do NOT mark it `_Safe` yet, that is Task 5). The BSC compiler typechecks `static inline` bodies in included headers, so `array.c` cannot reach `-x bsc` green while this inline still passes raw args to the now-`_Borrow` `buffer_copy_string_len`.
 
-- [ ] **Step 1: Route `data_string` cleanup through the buffer API**
+- [ ] **Step 1: The `&` → `&_Mut`/`&_Const` re-borrow cascade (do this first)**
+
+Rewrite every buffer-API argument that is currently a plain `&field` or a raw `buffer *` pointer into an explicit borrow. Mutating buffer ops take `&_Mut`; read-only ops take `&_Const`. The sites (by the buffer function called):
+- **`buffer_is_unset(&X.key)` / `buffer_is_blank(&X.value)`** → `buffer_is_unset(&_Const X.key)` etc. (read-only). Sites: lines 16, 25, 57, 86, 430, 477, 485, 493, 501.
+- **`buffer_copy_buffer(&dst, &src)`** → `buffer_copy_buffer(&_Mut dst, &_Const src)` (dst mutated, src read). Sites: 16, 17, 29, 57, 86.
+- **`buffer_reset(&X)` / `buffer_clear(&X)`** → `&_Mut X` (mutating). Sites: 167, 168, 395, 415, 421.
+- **`buffer_copy_string_len(&X.key/value, …)`** → `&_Mut X.key` (mutating). Sites: 394, 404, 414, 422.
+- **`buffer_append_str2(&dst, …, src…)`** → `&_Mut dst`; the `BUF_PTR_LEN(&src)` macro expands to `(&src)->ptr, buffer_clen(&src)` — handle its `->ptr`/`buffer_clen` as in Steps 4 & below. Site: 26.
+- **`buffer_clen(P)`** where `P` is a raw `buffer *` (e.g. the `key`/`value`/`b` locals): → `buffer_clen(&_Const *P)`. There are 16 such calls (the `array_match_*` family, lines ~517–647). If `P` is a `&field`, use `buffer_clen(&_Const field)`.
+- **`array.h` inline `array_set_key_value`** (its body is typechecked when `array.c` includes the header): `buffer_copy_string_len(array_get_buf_ptr(a, k, klen), v, vlen)` → `buffer_copy_string_len(&_Mut *array_get_buf_ptr(a, k, klen), &_Const *v, vlen)`. Re-borrow only — leave the inline non-`_Safe` (Task 5 adds `_Safe`). Under gcc the shim erases `&_Mut *`/`&_Const *` to the original, so it stays dual-valid.
+- **`BUF_PTR_LEN(&X)` macro uses** expand to `(&X)->ptr, buffer_clen(&X)` — a raw `->ptr` value-take + a raw-`&` `buffer_clen`. Hand-expand each use to `(const char *)&_Const *X.ptr, buffer_clen(&_Const X)` (or the `*P` form if `X` is already a pointer).
+
+After this step the "incompatible `_Borrow`" errors are gone; the remaining errors are the `_Owned` ones (Steps 2–7). Run THE VERIFY COMMAND.
+
+- [ ] **Step 2: Route `data_string` cleanup through the buffer API**
 
 `array_data_string_free` (lines 32–37) currently raw-frees the owned buffer ptrs. Replace:
 ```c
@@ -143,7 +139,7 @@ static void array_data_string_free(data_unset *du) {
 ```
 (`du`→`ds` is a raw downcast — fine in this non-`_Safe` function. `&_Mut ds->key` is a mutable borrow of the embedded buffer; `buffer_free_ptr` frees its `ptr` and zeroes the field. `free(ds)` frees the plain struct.)
 
-- [ ] **Step 2: Same for `data_integer` and `data_array` cleanup**
+- [ ] **Step 3: Same for `data_integer` and `data_array` cleanup**
 
 `array_data_integer_free` (62–66):
 ```c
@@ -162,9 +158,9 @@ static void array_data_array_free(data_unset *du) {
     free(da);
 }
 ```
-Run THE VERIFY COMMAND. The `free(x.ptr)` ownership errors at these sites disappear; remaining errors are the `->ptr` *read* sites (next steps) and possibly the `ck_calloc` assignments (Step 7).
+Run THE VERIFY COMMAND. The `free(x.ptr)` ownership errors at these sites disappear; remaining errors are the `->ptr` *read* sites (next steps) and possibly the `ck_calloc` assignments (Step 8).
 
-- [ ] **Step 3: Fix the two `array_keycmp(... b->ptr ...)` read sites**
+- [ ] **Step 4: Fix the two `array_keycmp(... b->ptr ...)` read sites**
 
 `array_keycmpb` (line 215) and `array_get_index` (line 270) both pass `b->ptr` by value to `array_keycmp`'s raw `const char *` param — an illegal value-take of an `_Owned` pointer. Borrow-cast each:
 - Line 215: `return array_keycmp(k, klen, b->ptr, b->used-1);`
@@ -174,7 +170,7 @@ Run THE VERIFY COMMAND. The `free(x.ptr)` ownership errors at these sites disapp
 
 Keep the existing `b->used` empty-state semantics; only the `ptr` value-take changes. Run THE VERIFY COMMAND.
 
-- [ ] **Step 4: Fix the prefix/suffix `match_*` read sites (key)**
+- [ ] **Step 5: Fix the prefix/suffix `match_*` read sites (key)**
 
 In each of these functions replace the `key->ptr` value-take with `(const char *)&_Const *key->ptr`, and replace any `const char * const end = b->ptr + blen;` with `const char * const end = (const char *)&_Const *b->ptr + blen;`:
 - `array_match_key_prefix_klen` (518): `memcmp(s, key->ptr, klen)` → `memcmp(s, (const char *)&_Const *key->ptr, klen)`
@@ -184,15 +180,15 @@ In each of these functions replace the `key->ptr` value-take with `(const char *
 
 Run THE VERIFY COMMAND after the group.
 
-- [ ] **Step 5: Fix the prefix/suffix `match_*` read sites (value, via downcast)**
+- [ ] **Step 6: Fix the prefix/suffix `match_*` read sites (value, via downcast)**
 
-These read `((data_string *)a->data[i])->value.ptr`. The downcast and `a->data[i]` subscript are raw (fine in non-`_Safe`); only the `.ptr` value-take needs the borrow-cast. In each, replace `value->ptr` with `(const char *)&_Const *value->ptr` and fix the `end`/`b->ptr` init as in Step 4:
+These read `((data_string *)a->data[i])->value.ptr`. The downcast and `a->data[i]` subscript are raw (fine in non-`_Safe`); only the `.ptr` value-take needs the borrow-cast. In each, replace `value->ptr` with `(const char *)&_Const *value->ptr` and fix the `end`/`b->ptr` init as in Step 5:
 - `array_match_value_prefix` (559) and `_nc` (573)
 - `array_match_value_suffix` (613, 618) and `_nc` (628, 633)
 
 Run THE VERIFY COMMAND.
 
-- [ ] **Step 6: Fix `array_match_path_or_ext` (the multi-`ptr` site)**
+- [ ] **Step 7: Fix `array_match_path_or_ext` (the multi-`ptr` site)**
 
 `array_match_path_or_ext` (639–654) reads `*(key->ptr)`, `b->ptr`, and `key->ptr` in one expression. Take cursors first to keep it readable. Replace the loop body's `if` (lines 648–651):
 ```c
@@ -211,22 +207,40 @@ with:
 ```
 Run THE VERIFY COMMAND.
 
-- [ ] **Step 7: Resolve any remaining owned-correctness diagnostics**
+- [ ] **Step 8: Resolve any remaining owned-correctness diagnostics**
 
 The only `->ptr` sites left should be none. If the verify command still reports errors, they will be `ck_calloc`/`ck_realloc_u32` assignments to a `data_*`/`array` pointer whose struct contains the embedded `_Owned` buffer fields (zero-initialized by `ck_calloc`). If a diagnostic rejects assigning a raw `ck_calloc` result to such a pointer, wrap the assignment in `_Unsafe { ... }` (minimal — just the assignment). Read each `note:` and apply the exact fix it asks for; do not pre-wrap. Re-run until exit 0.
 
-- [ ] **Step 8: Verify clean (bonus: gcc) and commit**
+- [ ] **Step 9: First green (BSC + gcc) + first parity run + commit**
 
+This is the first `-x bsc`-green state and the first time the parity runner can execute.
 ```sh
+# (A) borrow-check green
 ~/bsc/llvm-project/install/bin/clang -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc \
   -I/home/zly/bsc/llvm-project/install/include/libcbs -Wno-nullability-completeness \
   -fsyntax-only src/array.c && echo "BSC exit 0"
+# (dual-valid) still valid plain C
 gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -fsyntax-only src/array.c && echo "gcc exit 0"
+# (C) behavioral parity (first run; the re-borrow cascade is behavior-neutral, so this must pass)
+BSC=~/bsc/llvm-project/install/bin/clang
+LIBCBS=/home/zly/bsc/llvm-project/install/include/libcbs
+LIBDIR=/home/zly/bsc/llvm-project/install/lib; W=/tmp/bsc_test_array; mkdir -p $W
+$BSC -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -I$LIBCBS \
+  -Wno-nullability-completeness -c src/array.c  -o $W/array.o
+$BSC -x bsc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -I$LIBCBS \
+  -Wno-nullability-completeness -c src/buffer.c -o $W/buffer.o
+sed 's|#include "array.c"|#include "array.h"|' src/t/test_array.c > $W/ta.c
+printf 'void test_array(void);\nint main(void){test_array();return 0;}\n' > $W/m.c
+gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c $W/ta.c -o $W/ta.o
+gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c src/ck.c -o $W/ck.o
+gcc -DHAVE_CONFIG_H -Ibuild-cmake/build -Isrc -c $W/m.c  -o $W/m.o
+$BSC $W/ta.o $W/array.o $W/buffer.o $W/ck.o $W/m.o -L$LIBDIR -lstdcbs -o $W/run && $W/run
+echo "parity exit $?"
 ```
-Expected: both exit 0 (whole file owned-correct; still dual-valid).
+Expected: `BSC exit 0`, `gcc exit 0`, `parity exit 0`. If `test_array.c` needs the white-box form (per Task 1 Step 5's note), keep `#include "array.c"`, compile that throwaway TU under `-x bsc`, and link it directly instead of compiling `array.o` separately.
 ```sh
 git add src/array.c
-git commit -m "bsc(array): own embedded buffers; route data_*_free through buffer_free_ptr; borrow-cast every ->ptr"
+git commit -m "bsc(array): owned-correctness pivot — re-borrow cascade + buffer_free_ptr + ->ptr borrow-casts (first -x bsc green)"
 ```
 
 ---
@@ -279,6 +293,8 @@ _Safe static int array_keycmpb(const char *k, const uint32_t klen, const buffer 
 }
 ```
 The borrow-cast from Task 2 stays; `b` is now `_Borrow` so `b->ptr`/`b->used` are borrow member accesses. Run THE VERIFY COMMAND.
+
+**Caller cascade (handle now):** `array_keycmpb`'s only caller is `array_get_index_ext`, which passes a raw `&a->sorted[probe]->key`. Making the param `_Borrow` breaks that call — re-borrow it: `array_keycmpb(k, klen, &_Const a->sorted[probe]->key)`. `array_get_index_ext` stays **non-`_Safe`** here (it becomes `_Safe` in Task 4); the re-borrow is valid in its non-`_Safe` body (raw deref + `&_Const`). Run THE VERIFY COMMAND again after fixing the caller.
 
 - [ ] **Step 4: Commit**
 
