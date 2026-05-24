@@ -18,5 +18,12 @@
 #define _Const
 #define _Nullable
 #define _Nonnull
+/* BSC's typed null literal. In safe zones BSC requires nullptr (not the
+ * void*-typed NULL macro). Under plain C (GCC builds) map it to NULL so
+ * dual-valid .c files still compile. In C23 `nullptr` is a language keyword
+ * (not a macro), so the __STDC_VERSION__ guard leaves it untouched there. */
+#if !defined(nullptr) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
+#define nullptr NULL
+#endif
 #endif
 #endif /* LI_BSC_COMPAT_H */

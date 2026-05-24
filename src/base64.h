@@ -1,6 +1,7 @@
 #ifndef _BASE64_H_
 #define _BASE64_H_
 #include "first.h"
+#include "bsc_compat.h"
 
 #include "buffer.h"
 
