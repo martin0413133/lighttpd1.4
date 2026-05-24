@@ -70,7 +70,19 @@ neither safely verifiable nor reviewable.
 
 ## 4. The dependency-ordered phase list (status tracker)
 
-Legend: ✅ done · 📝 spec written · ⬜ not started · ⚠ high risk (may resist safe translation)
+> **⛔ FOUNDATIONAL LIMITATION discovered during Phase 3 (2026-05-24).** BSC forbids a
+> global/static (or array) of any type that *contains* an `_Owned` member, and forbids
+> initializing an `_Owned` pointer from a string literal. Phase 1 made `buffer.ptr` an
+> `_Owned` pointer, so **`static const buffer = {literal}` globals — a pervasive lighttpd
+> idiom (method/version/status tables, default values, well-known strings) — cannot exist in
+> an `-x bsc` TU.** Modules that define such globals are **blocked** from `-x bsc` translation
+> under the current buffer design (verified: a lone `static const buffer x = {CONST_STR_LEN("h")+1,0}`
+> fails with "type of global variable cannot be qualified by '_Owned'" + "cannot cast 'char[]'
+> to 'char *_Owned _Nullable'"). Blocked (file-scope `const buffer` globals): **`http_kv`,
+> `chunk`, `http-header-glue`, `server`, `gw_backend`** (and likely others that build const
+> buffers). Resolving this requires a buffer-design decision (see §6.1), not a per-module fix.
+
+Legend: ✅ done · 📝 spec written · ⬜ not started · ⛔ blocked (const-buffer-global limitation) · ⚠ high risk
 
 ### Tier 0 — Foundation: data structures + low-level utilities
 | # | Module | LOC | Depends on (project headers) | Key challenge | Status |
