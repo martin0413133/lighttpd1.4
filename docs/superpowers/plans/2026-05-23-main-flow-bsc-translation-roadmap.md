@@ -89,9 +89,13 @@ neither safely verifiable nor reviewable.
 > an `-x bsc` TU.** Modules that define such globals are **blocked** from `-x bsc` translation
 > under the current buffer design (verified: a lone `static const buffer x = {CONST_STR_LEN("h")+1,0}`
 > fails with "type of global variable cannot be qualified by '_Owned'" + "cannot cast 'char[]'
-> to 'char *_Owned _Nullable'"). Blocked (file-scope `const buffer` globals): **`http_kv`,
-> `chunk`, `http-header-glue`, `server`, `gw_backend`** (and likely others that build const
-> buffers). Resolving this requires a buffer-design decision (see §6.1), not a per-module fix.
+> to 'char *_Owned _Nullable'"). The rule is broader than `const buffer` — ANY global/static of a
+> buffer-embedding struct is banned — but an empirical `-x bsc` sweep (2026-05-24) found only
+> **3 in-scope modules** actually hit it: **`http_kv`** (`const buffer` array), **`server`**
+> (`const buffer` global), **`log`** (`fdlog_st` global embeds buffer). `chunk`,
+> `http-header-glue`, `gw_backend` do NOT hit the wall (earlier grep guesses were false positives —
+> they only use `const buffer *` pointers). Resolving the 3 requires a buffer-design decision, not
+> a per-module fix.
 
 Legend: ✅ done · 📝 spec written · ⬜ not started · ⛔ blocked (const-buffer-global limitation) · ⚠ high risk
 
