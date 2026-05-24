@@ -73,28 +73,28 @@ static const buffer http_methods[] = {
 };
 
 
-const buffer *
+_Safe const buffer *
 http_version_buf (http_version_t i)
-{
+{ _Unsafe {
     return ((unsigned int)i < sizeof(http_versions)/sizeof(*http_versions))
       ? http_versions+i
       : http_versions+sizeof(http_versions)/sizeof(*http_versions)-1;
-}
+}}
 
 
-const buffer *
+_Safe const buffer *
 http_method_buf (http_method_t i)
-{
+{ _Unsafe {
     return ((unsigned int)i < sizeof(http_methods)/sizeof(*http_methods)-2)
       ? http_methods+i
       : http_methods+i+sizeof(http_methods)/sizeof(*http_methods);
         /* HTTP_METHOD_PRI is -2, HTTP_METHOD_UNSET is -1 */
-}
+}}
 
 
-http_method_t
+_Safe http_method_t
 http_method_key_get (const char *s, const size_t slen)
-{
+{ _Unsafe {
     if (slen == 3 && s[0] == 'G' && s[1] == 'E' && s[2] == 'T')
         return HTTP_METHOD_GET;
     const buffer *kv = http_methods+1; /*(step over http_methods[0] ("GET"))*/
@@ -107,4 +107,4 @@ http_method_key_get (const char *s, const size_t slen)
       : i == sizeof(http_methods)/sizeof(*http_methods)-2
         ? HTTP_METHOD_PRI
         : HTTP_METHOD_UNSET;
-}
+}}

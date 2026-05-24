@@ -68,32 +68,32 @@ typedef enum {
 
 __attribute_pure__
 __attribute_returns_nonnull__
-const buffer *http_version_buf (http_version_t i);
+_Safe const buffer *http_version_buf (http_version_t i);
 
 __attribute_pure__
 __attribute_returns_nonnull__
-const buffer *http_method_buf (http_method_t i);
+_Safe const buffer *http_method_buf (http_method_t i);
 
 __attribute_nonnull__()
 __attribute_pure__
-http_method_t http_method_key_get (const char *s, size_t slen);
+_Safe http_method_t http_method_key_get (const char *s, size_t slen);
 
 #define http_method_get_or_head(method)         ((method) <= HTTP_METHOD_HEAD)
 #define http_method_get_head_query(method)      ((method) <= HTTP_METHOD_QUERY)
 #define http_method_get_head_query_post(method) ((method) <= HTTP_METHOD_POST)
 
 __attribute_nonnull__()
-static inline void http_version_append (buffer * const b, const http_version_t version);
-static inline void http_version_append (buffer * const b, const http_version_t version)
+_Safe static inline void http_version_append (buffer * const _Borrow b, const http_version_t version);
+_Safe static inline void http_version_append (buffer * const _Borrow b, const http_version_t version)
 {
-    buffer_append_buffer(b, http_version_buf(version));
+    _Unsafe { buffer_append_buffer(&_Mut *b, &_Const *http_version_buf(version)); }
 }
 
 __attribute_nonnull__()
-static inline void http_method_append (buffer * const b, const http_method_t method);
-static inline void http_method_append (buffer * const b, const http_method_t method)
+_Safe static inline void http_method_append (buffer * const _Borrow b, const http_method_t method);
+_Safe static inline void http_method_append (buffer * const _Borrow b, const http_method_t method)
 {
-    buffer_append_buffer(b, http_method_buf(method));
+    _Unsafe { buffer_append_buffer(&_Mut *b, &_Const *http_method_buf(method)); }
 }
 
 

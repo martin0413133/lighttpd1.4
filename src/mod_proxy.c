@@ -214,7 +214,7 @@ static unsigned int mod_proxy_parse_forwarded(server *srv, const array *a)
             return UINT_MAX;
         }
         if (val)
-            forwarded |= param;
+            forwarded |= (unsigned int)param;
     }
     return forwarded;
 }

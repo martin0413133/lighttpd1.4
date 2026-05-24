@@ -37,7 +37,7 @@ static const signed char base64_url_reverse_table[] = {
 	41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -1, -1, -1, -1, -1, /* 0x70 - 0x7F */
 };
 
-size_t li_base64_dec(unsigned char * const result, const size_t out_length, const char * const in, const size_t in_length, const base64_charset charset) {
+_Safe size_t li_base64_dec(unsigned char * const result, const size_t out_length, const char * const in, const size_t in_length, const base64_charset charset) { _Unsafe {
     const unsigned char *un = (const unsigned char *)in;
     const unsigned char * const end = un + in_length;
     const signed char * const base64_reverse_table = (charset)
@@ -85,9 +85,10 @@ size_t li_base64_dec(unsigned char * const result, const size_t out_length, cons
       default:
         return 0; /* invalid character, abort */
     }
-}
 
-size_t li_base64_enc(char * const restrict out, const size_t out_length, const unsigned char * const restrict in, const size_t in_length, const base64_charset charset, const int pad) {
+}}
+
+_Safe size_t li_base64_enc(char * const restrict out, const size_t out_length, const unsigned char * const restrict in, const size_t in_length, const base64_charset charset, const int pad) { _Unsafe {
 	size_t i;
 	size_t out_pos = 0;
 	uint_fast32_t v;
@@ -147,10 +148,11 @@ size_t li_base64_enc(char * const restrict out, const size_t out_length, const u
 	}
 
 	return out_pos;
-}
+
+}}
 
 
-char* buffer_append_base64_enc(buffer *out, const unsigned char* in, size_t in_length, base64_charset charset, int pad) {
+_Safe char* buffer_append_base64_enc(buffer * _Borrow out, const unsigned char* in, size_t in_length, base64_charset charset, int pad) { _Unsafe {
     const size_t reserve = (in_length+2)/3*4;
     char * const result = buffer_string_prepare_append(out, reserve);
     const size_t out_pos =
@@ -159,10 +161,11 @@ char* buffer_append_base64_enc(buffer *out, const unsigned char* in, size_t in_l
     buffer_commit(out, out_pos);
 
     return result;
-}
+
+}}
 
 
-unsigned char* buffer_append_base64_decode(buffer *out, const char* in, size_t in_length, base64_charset charset) {
+_Safe unsigned char* buffer_append_base64_decode(buffer * _Borrow out, const char* in, size_t in_length, base64_charset charset) { _Unsafe {
     const size_t reserve = 3*(in_length/4) + 3;
     unsigned char * const result = (unsigned char *)
       buffer_string_prepare_append(out, reserve);
@@ -172,4 +175,5 @@ unsigned char* buffer_append_base64_decode(buffer *out, const char* in, size_t i
     buffer_commit(out, out_pos);
 
     return (out_pos || !in_length) ? result : NULL;
-}
+
+}}

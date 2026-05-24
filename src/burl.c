@@ -55,8 +55,8 @@ static int burl_is_unreserved (const int c)
 }
 
 
-static int burl_normalize_basic_unreserved_fix (buffer *b, buffer *t, int i, int qs)
-{
+_Safe static int burl_normalize_basic_unreserved_fix (buffer * _Borrow b, buffer * _Borrow t, int i, int qs)
+{ _Unsafe {
     int j = i;
     const int used = (int)buffer_clen(b);
     const unsigned char * const s = (unsigned char *)b->ptr;
@@ -92,11 +92,12 @@ static int burl_normalize_basic_unreserved_fix (buffer *b, buffer *t, int i, int
     }
     buffer_copy_string_len(b, (char *)p, (size_t)j);
     return qs;
-}
+
+}}
 
 
-static int burl_normalize_basic_unreserved (buffer *b, buffer *t)
-{
+_Safe static int burl_normalize_basic_unreserved (buffer * _Borrow b, buffer * _Borrow t)
+{ _Unsafe {
     const unsigned char * const s = (unsigned char *)b->ptr;
     const int used = (int)buffer_clen(b);
     unsigned int n1, n2, x;
@@ -124,11 +125,12 @@ static int burl_normalize_basic_unreserved (buffer *b, buffer *t)
     }
 
     return qs;
-}
+
+}}
 
 
-static int burl_normalize_basic_required_fix (buffer *b, buffer *t, int i, int qs)
-{
+_Safe static int burl_normalize_basic_required_fix (buffer * _Borrow b, buffer * _Borrow t, int i, int qs)
+{ _Unsafe {
     int j = i;
     const int used = (int)buffer_clen(b);
     const unsigned char * const s = (unsigned char *)b->ptr;
@@ -168,11 +170,12 @@ static int burl_normalize_basic_required_fix (buffer *b, buffer *t, int i, int q
     }
     buffer_copy_string_len(b, (char *)p, (size_t)j);
     return !invalid_utf8 ? qs : -2;
-}
+
+}}
 
 
-static int burl_normalize_basic_required (buffer *b, buffer *t)
-{
+_Safe static int burl_normalize_basic_required (buffer * _Borrow b, buffer * _Borrow t)
+{ _Unsafe {
     const unsigned char * const s = (unsigned char *)b->ptr;
     const int used = (int)buffer_clen(b);
     unsigned int n1, n2, x;
@@ -204,11 +207,12 @@ static int burl_normalize_basic_required (buffer *b, buffer *t)
     }
 
     return !invalid_utf8 ? qs : -2;
-}
+
+}}
 
 
-static int burl_contains_ctrls (const buffer *b)
-{
+_Safe static int burl_contains_ctrls (const buffer * _Borrow b)
+{ _Unsafe {
     const char * const s = b->ptr;
     const int used = (int)buffer_clen(b);
     for (int i = 0; i < used; ++i) {
@@ -216,11 +220,12 @@ static int burl_contains_ctrls (const buffer *b)
             return 1;
     }
     return 0;
-}
+
+}}
 
 
-static void burl_normalize_qs20_to_plus_fix (buffer *b, int i)
-{
+_Safe static void burl_normalize_qs20_to_plus_fix (buffer * _Borrow b, int i)
+{ _Unsafe {
     char * const s = b->ptr;
     const int used = (int)buffer_clen(b);
     int j = i;
@@ -232,11 +237,12 @@ static void burl_normalize_qs20_to_plus_fix (buffer *b, int i)
         }
     }
     buffer_truncate(b, j);
-}
+
+}}
 
 
-static void burl_normalize_qs20_to_plus (buffer *b, int qs)
-{
+_Safe static void burl_normalize_qs20_to_plus (buffer * _Borrow b, int qs)
+{ _Unsafe {
     const char * const s = b->ptr;
     const int used = qs < 0 ? 0 : (int)buffer_clen(b);
     int i;
@@ -245,11 +251,12 @@ static void burl_normalize_qs20_to_plus (buffer *b, int qs)
         if (s[i] == '%' && s[i+1] == '2' && s[i+2] == '0') break;
     }
     if (i != used) burl_normalize_qs20_to_plus_fix(b, i);
-}
+
+}}
 
 
-static int burl_normalize_2F_to_slash_fix (buffer *b, int qs, int i)
-{
+_Safe static int burl_normalize_2F_to_slash_fix (buffer * _Borrow b, int qs, int i)
+{ _Unsafe {
     char * const s = b->ptr;
     const int blen = (int)buffer_clen(b);
     const int used = qs < 0 ? blen : qs;
@@ -269,11 +276,12 @@ static int burl_normalize_2F_to_slash_fix (buffer *b, int qs, int i)
     }
     buffer_truncate(b, j);
     return qs;
-}
+
+}}
 
 
-static int burl_normalize_2F_to_slash (buffer *b, int qs, int flags)
-{
+_Safe static int burl_normalize_2F_to_slash (buffer * _Borrow b, int qs, int flags)
+{ _Unsafe {
     /*("%2F" must already have been uppercased during normalization)*/
     const char * const s = b->ptr;
     const int used = qs < 0 ? (int)buffer_clen(b) : qs;
@@ -285,11 +293,12 @@ static int burl_normalize_2F_to_slash (buffer *b, int qs, int flags)
         }
     }
     return qs;
-}
+
+}}
 
 
-static int burl_normalize_path (buffer *b, buffer *t, int qs, int flags)
-{
+_Safe static int burl_normalize_path (buffer * _Borrow b, buffer * _Borrow t, int qs, int flags)
+{ _Unsafe {
     const unsigned char * const s = (unsigned char *)b->ptr;
     const int used = (int)buffer_clen(b);
     int path_simplify = 0;
@@ -322,20 +331,22 @@ static int burl_normalize_path (buffer *b, buffer *t, int qs, int flags)
     }
 
     return qs;
-}
+
+}}
 
 
-__attribute_cold__
+_Safe __attribute_cold__
 __attribute_noinline__
 __attribute_pure__
-static int burl_scan_qmark (const buffer * const b) {
+static int burl_scan_qmark (const buffer * const _Borrow b) { _Unsafe {
     const char * const qmark = strchr(b->ptr, '?');
     return qmark ? (int)(qmark - b->ptr) : -1;
-}
+
+}}
 
 
-int burl_normalize (buffer *b, buffer *t, int flags)
-{
+_Safe int burl_normalize (buffer * _Borrow b, buffer * _Borrow t, int flags)
+{ _Unsafe {
     int qs;
 
   #if defined(_WIN32) || defined(__CYGWIN__)
@@ -379,11 +390,12 @@ int burl_normalize (buffer *b, buffer *t, int flags)
     }
 
     return qs;
-}
+
+}}
 
 
-static void burl_append_encode_nde (buffer * const b, const char * const str, const size_t len)
-{
+_Safe static void burl_append_encode_nde (buffer * const _Borrow b, const char * const str, const size_t len)
+{ _Unsafe {
     /* percent-encodes everything except unreserved  - . 0-9 A-Z _ a-z ~
      * unless already percent-encoded (does not double-encode) */
     /* Note: not checking for invalid UTF-8 */
@@ -413,11 +425,12 @@ static void burl_append_encode_nde (buffer * const b, const char * const str, co
         }
     }
     buffer_commit(b, j);
-}
+
+}}
 
 
-static void burl_append_encode_psnde (buffer * const b, const char * const str, const size_t len)
-{
+_Safe static void burl_append_encode_psnde (buffer * const _Borrow b, const char * const str, const size_t len)
+{ _Unsafe {
     /* percent-encodes everything except unreserved  - . 0-9 A-Z _ a-z ~ plus /
      * unless already percent-encoded (does not double-encode) */
     /* Note: not checking for invalid UTF-8 */
@@ -447,11 +460,12 @@ static void burl_append_encode_psnde (buffer * const b, const char * const str, 
         }
     }
     buffer_commit(b, j);
-}
+
+}}
 
 
-static void burl_append_encode_all (buffer * const b, const char * const str, const size_t len)
-{
+_Safe static void burl_append_encode_all (buffer * const _Borrow b, const char * const str, const size_t len)
+{ _Unsafe {
     /* percent-encodes everything except unreserved  - . 0-9 A-Z _ a-z ~
      * Note: double-encodes any existing '%') */
     /* Note: not checking for invalid UTF-8 */
@@ -468,33 +482,36 @@ static void burl_append_encode_all (buffer * const b, const char * const str, co
         }
     }
     buffer_commit(b, j);
-}
+
+}}
 
 
-static void burl_offset_tolower (buffer * const b, const size_t off)
-{
+_Safe static void burl_offset_tolower (buffer * const _Borrow b, const size_t off)
+{ _Unsafe {
     /*(skips over all percent-encodings, including encoding of alpha chars)*/
     for (char *p = b->ptr+off; p[0]; ++p) {
         if (light_isupper(p[0])) p[0] |= 0x20;
         else if (p[0]=='%' && light_isxdigit(p[1]) && light_isxdigit(p[2]))
             p+=2;
     }
-}
+
+}}
 
 
-static void burl_offset_toupper (buffer * const b, const size_t off)
-{
+_Safe static void burl_offset_toupper (buffer * const _Borrow b, const size_t off)
+{ _Unsafe {
     /*(skips over all percent-encodings, including encoding of alpha chars)*/
     for (char *p = b->ptr+off; p[0]; ++p) {
         if (light_islower(p[0])) p[0] &= 0xdf;
         else if (p[0]=='%' && light_isxdigit(p[1]) && light_isxdigit(p[2]))
             p+=2;
     }
-}
+
+}}
 
 
-void burl_append (buffer * const b, const char * const str, const size_t len, const int flags)
-{
+_Safe void burl_append (buffer * const _Borrow b, const char * const str, const size_t len, const int flags)
+{ _Unsafe {
     size_t off = 0;
 
     if (0 == len) return;
@@ -533,4 +550,5 @@ void burl_append (buffer * const b, const char * const str, const size_t len, co
           ? burl_offset_tolower(b, off)  /*(flags & BURL_TOLOWER)*/
           : burl_offset_toupper(b, off); /*(flags & BURL_TOUPPER)*/
     }
-}
+
+}}

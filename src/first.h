@@ -398,4 +398,10 @@ typedef struct unix_timespec64 unix_timespec64_t;
 #endif
 
 
+/* BSC ownership qualifiers + SAFE_* allocators; erases under plain C (guarded by
+ * __bishengc). Placed last so feature-test macros (_GNU_SOURCE, _FILE_OFFSET_BITS, …)
+ * are set before the shim pulls in <stdlib.h> on the C build. */
+#include "bsc_shim.h"
+
+
 #endif

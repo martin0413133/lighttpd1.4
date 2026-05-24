@@ -360,7 +360,7 @@ static unsigned int mod_extforward_parse_opts(server *srv, const array *opts_par
             return UINT_MAX;
         }
         if (val)
-            opts |= param;
+            opts |= (unsigned int)param;
     }
     return opts;
 }
