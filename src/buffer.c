@@ -11,42 +11,44 @@ static const char hex_chars_uc[] = "0123456789ABCDEF";
 
 
 __attribute_noinline__
-buffer* buffer_init(void) {
+_Safe buffer *_Owned buffer_init(void) {
   #if 0 /* buffer_init() and chunk_init() can be hot,
 	 * so avoid the additional hop of indirection */
 	return ck_calloc(1, sizeof(buffer));
   #else
-	buffer * const b = calloc(1, sizeof(*b));
-	force_assert(b);
+	buffer *_Owned b = SAFE_CALLOC(buffer); /* zeroed owned handle — pure _Safe */
+	_Unsafe { force_assert(b); }
 	return b;
   #endif
 }
 
-void buffer_free(buffer *b) {
-	if (NULL == b) return;
-	free(b->ptr);
-	free(b);
+_Safe void buffer_free(buffer *_Owned _Nullable b) {
+	if (nullptr == b) return;
+	_Unsafe { free(b->ptr); }    /* raw inner cursor (not _Owned-tracked) */
+	SAFE_FREE(b);                /* consume the owned handle — _Safe, no __move_to_raw */
 }
 
-void buffer_free_ptr(buffer *b) {
+_Safe void buffer_free_ptr(buffer *_Borrow b) { _Unsafe {
 	free(b->ptr);
 	b->ptr = NULL;
 	b->used = 0;
 	b->size = 0;
-}
 
-void buffer_move(buffer * restrict b, buffer * restrict src) {
+    }}
+
+_Safe void buffer_move(buffer * restrict _Borrow b, buffer * restrict _Borrow src) { _Unsafe {
 	buffer tmp;
 	buffer_clear(b);
 	tmp = *src; *src = *b; *b = tmp;
-}
+
+    }}
 
 /* make sure buffer is at least "size" big + 1 for '\0'. keep old data */
 __attribute_cold__
 __attribute_noinline__
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-static char* buffer_realloc(buffer * const restrict b, const size_t len) {
+static char* buffer_realloc(buffer * const restrict _Borrow b, const size_t len) {
     #define BUFFER_PIECE_SIZE 64uL  /*(must be power-of-2)*/
     size_t sz = (len + 1 + BUFFER_PIECE_SIZE-1) & ~(BUFFER_PIECE_SIZE-1);
     force_assert(sz > len);
@@ -68,7 +70,7 @@ __attribute_cold__
 __attribute_noinline__
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-static char* buffer_alloc_replace(buffer * const restrict b, const size_t size) {
+static char* buffer_alloc_replace(buffer * const restrict _Borrow b, const size_t size) {
     /*(discard old data so realloc() does not copy)*/
     if (NULL != b->ptr) {
         free(b->ptr);
@@ -79,7 +81,7 @@ static char* buffer_alloc_replace(buffer * const restrict b, const size_t size) 
     return buffer_realloc(b, bsize2x > size ? bsize2x-1 : size);
 }
 
-char* buffer_string_prepare_copy(buffer * const b, const size_t size) {
+_Safe char* buffer_string_prepare_copy(buffer * const _Borrow b, const size_t size) { _Unsafe {
     b->used = 0;
   #ifdef __COVERITY__ /*(b->ptr is not NULL if b->size is not 0)*/
     force_assert(size >= b->size || b->ptr);
@@ -87,13 +89,14 @@ char* buffer_string_prepare_copy(buffer * const b, const size_t size) {
     return (size < b->size)
       ? b->ptr
       : buffer_alloc_replace(b, size);
-}
+
+    }}
 
 __attribute_cold__
 __attribute_noinline__
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-static char* buffer_string_prepare_append_resize(buffer * const restrict b, const size_t size) {
+static char* buffer_string_prepare_append_resize(buffer * const restrict _Borrow b, const size_t size) {
     if (b->used < 2) {  /* buffer_is_blank(b) */
         char * const s = buffer_string_prepare_copy(b, size);
         *s = '\0'; /*(for case (1 == b->used))*/
@@ -113,18 +116,19 @@ static char* buffer_string_prepare_append_resize(buffer * const restrict b, cons
     return buffer_realloc(b, req_size) + b->used - 1;
 }
 
-char* buffer_string_prepare_append(buffer * const b, const size_t size) {
+_Safe char* buffer_string_prepare_append(buffer * const _Borrow b, const size_t size) { _Unsafe {
     const uint32_t len = b->used ? b->used-1 : 0;
     return (b->size - len >= size + 1)
       ? b->ptr + len
       : buffer_string_prepare_append_resize(b, size);
-}
+
+    }}
 
 /*(prefer smaller code than inlining buffer_extend in many places in buffer.c)*/
 __attribute_noinline__
-char*
-buffer_extend (buffer * const b, const size_t x)
-{
+_Safe char*
+buffer_extend (buffer * const _Borrow b, const size_t x)
+{ _Unsafe {
     /* extend buffer to append x (reallocate by power-2 (or larger), if needed)
      * (combine buffer_string_prepare_append() and buffer_commit())
      * (future: might make buffer.h static inline func for HTTP/1.1 performance)
@@ -141,10 +145,11 @@ buffer_extend (buffer * const b, const size_t x)
   #endif
     s[x] = '\0';
     return s;
-}
 
-void buffer_commit(buffer *b, size_t size)
-{
+    }}
+
+_Safe void buffer_commit(buffer * _Borrow b, size_t size)
+{ _Unsafe {
 	size_t sz = b->used;
 	if (0 == sz) sz = 1;
 
@@ -161,28 +166,32 @@ void buffer_commit(buffer *b, size_t size)
 
 	b->used = sz;
 	b->ptr[sz - 1] = '\0';
-}
+
+    }}
 
 __attribute_cold__ /*(reduce code size due to inlining)*/
-void buffer_copy_string(buffer * restrict b, const char * restrict s) {
+_Safe void buffer_copy_string(buffer * restrict _Borrow b, const char * restrict s) { _Unsafe {
     if (__builtin_expect( (NULL == s), 0)) s = "";
     buffer_copy_string_len(b, s, strlen(s));
-}
 
-void buffer_copy_string_len(buffer * const restrict b, const char * const restrict s, const size_t len) {
+    }}
+
+_Safe void buffer_copy_string_len(buffer * const restrict _Borrow b, const char * const restrict s, const size_t len) { _Unsafe {
     b->used = len + 1;
     char * const restrict d = (len < b->size)
       ? b->ptr
       : buffer_alloc_replace(b, len);
     d[len] = '\0';
     memcpy(d, s, len);
-}
+
+    }}
 
 __attribute_cold__ /*(reduce code size due to inlining)*/
-void buffer_append_string(buffer * restrict b, const char * restrict s) {
+_Safe void buffer_append_string(buffer * restrict _Borrow b, const char * restrict s) { _Unsafe {
     if (__builtin_expect( (NULL == s), 0)) s = "";
     buffer_append_string_len(b, s, strlen(s));
-}
+
+    }}
 
 /**
  * append a string to the end of the buffer
@@ -195,11 +204,12 @@ void buffer_append_string(buffer * restrict b, const char * restrict s) {
  * @param len size of the string (without the terminating \0)
  */
 
-void buffer_append_string_len(buffer * const restrict b, const char * const restrict s, const size_t len) {
+_Safe void buffer_append_string_len(buffer * const restrict _Borrow b, const char * const restrict s, const size_t len) { _Unsafe {
     memcpy(buffer_extend(b, len), s, len);
-}
 
-void buffer_append_str2(buffer * const restrict b, const char * const s1, const size_t len1, const char * const s2, const size_t len2) {
+    }}
+
+_Safe void buffer_append_str2(buffer * const restrict _Borrow b, const char * const s1, const size_t len1, const char * const s2, const size_t len2) { _Unsafe {
     char * const restrict s = buffer_extend(b, len1+len2);
   #ifdef HAVE_MEMPCPY
     mempcpy(mempcpy(s, s1, len1), s2, len2);
@@ -207,9 +217,10 @@ void buffer_append_str2(buffer * const restrict b, const char * const s1, const 
     memcpy(s,      s1, len1);
     memcpy(s+len1, s2, len2);
   #endif
-}
 
-void buffer_append_str3(buffer * const restrict b, const char * const s1, const size_t len1, const char * const s2, const size_t len2, const char * const s3, const size_t len3) {
+    }}
+
+_Safe void buffer_append_str3(buffer * const restrict _Borrow b, const char * const s1, const size_t len1, const char * const s2, const size_t len2, const char * const s3, const size_t len3) { _Unsafe {
     char * restrict s = buffer_extend(b, len1+len2+len3);
   #ifdef HAVE_MEMPCPY
     mempcpy(mempcpy(mempcpy(s, s1, len1), s2, len2), s3, len3);
@@ -218,9 +229,10 @@ void buffer_append_str3(buffer * const restrict b, const char * const s1, const 
     memcpy((s+=len1), s2, len2);
     memcpy((s+=len2), s3, len3);
   #endif
-}
 
-void buffer_append_iovec(buffer * const restrict b, const struct const_iovec * const iov, const size_t n) {
+    }}
+
+_Safe void buffer_append_iovec(buffer * const restrict _Borrow b, const struct const_iovec * const iov, const size_t n) { _Unsafe {
     size_t len = 0;
     for (size_t i = 0; i < n; ++i)
         len += iov[i].iov_len;
@@ -234,9 +246,10 @@ void buffer_append_iovec(buffer * const restrict b, const struct const_iovec * c
         s += iov[i].iov_len;
       #endif
     }
-}
 
-void buffer_append_path_len(buffer * restrict b, const char * restrict a, size_t alen) {
+    }}
+
+_Safe void buffer_append_path_len(buffer * restrict _Borrow b, const char * restrict a, size_t alen) { _Unsafe {
     char * restrict s = buffer_string_prepare_append(b, alen+1);
   #ifdef _WIN32
     const int aslash = (alen && (a[0] == '/' || a[0] == '\\'));
@@ -261,29 +274,32 @@ void buffer_append_path_len(buffer * restrict b, const char * restrict a, size_t
     b->used += alen;
     s[alen] = '\0';
     memcpy(s, a, alen);
-}
 
-void
-buffer_copy_path_len2 (buffer * const restrict b, const char * const restrict s1, size_t len1, const char * const restrict s2, size_t len2)
-{
+    }}
+
+_Safe void
+buffer_copy_path_len2 (buffer * const restrict _Borrow b, const char * const restrict s1, size_t len1, const char * const restrict s2, size_t len2)
+{ _Unsafe {
     /*(similar to buffer_copy_string_len(b, s1, len1) but combined allocation)*/
     memcpy(buffer_string_prepare_copy(b, len1+len2+1), s1, len1);
     b->used = len1 + 1;                    /*('\0' byte will be written below)*/
 
     buffer_append_path_len(b, s2, len2);/*(choice: not inlined, special-cased)*/
-}
 
-void
-buffer_copy_string_len_lc (buffer * const restrict b, const char * const restrict s, const size_t len)
-{
+    }}
+
+_Safe void
+buffer_copy_string_len_lc (buffer * const restrict _Borrow b, const char * const restrict s, const size_t len)
+{ _Unsafe {
     char * const restrict d = buffer_string_prepare_copy(b, len);
     b->used = len+1;
     d[len] = '\0';
     for (size_t i = 0; i < len; ++i)
         d[i] = (!light_isupper(s[i])) ? s[i] : s[i] | 0x20;
-}
 
-void buffer_append_uint_hex_lc(buffer *b, uintmax_t value) {
+    }}
+
+_Safe void buffer_append_uint_hex_lc(buffer * _Borrow b, uintmax_t value) { _Unsafe {
 	char *buf;
 	unsigned int shift = 0;
 
@@ -301,7 +317,8 @@ void buffer_append_uint_hex_lc(buffer *b, uintmax_t value) {
 		shift -= 4;
 		*(buf++) = hex_chars_lc[(value >> shift) & 0x0F];
 	}
-}
+
+    }}
 
 __attribute_nonnull__()
 __attribute_returns_nonnull__
@@ -328,13 +345,14 @@ static char* itostr(char buf[LI_ITOSTRING_LENGTH], intmax_t val) {
 	return cur;
 }
 
-void buffer_append_int(buffer *b, intmax_t val) {
+_Safe void buffer_append_int(buffer * _Borrow b, intmax_t val) { _Unsafe {
 	char buf[LI_ITOSTRING_LENGTH];
 	const char * const str = itostr(buf, val);
 	buffer_append_string_len(b, str, buf+sizeof(buf) - str);
-}
 
-void buffer_append_strftime(buffer * const restrict b, const char * const restrict format, const struct tm * const restrict tm) {
+    }}
+
+_Safe void buffer_append_strftime(buffer * const restrict _Borrow b, const char * const restrict format, const struct tm * const restrict tm) { _Unsafe {
     /*(localtime_r() or gmtime_r() producing tm should not have failed)*/
     if (__builtin_expect( (NULL == tm), 0)) return;
 
@@ -353,26 +371,29 @@ void buffer_append_strftime(buffer * const restrict b, const char * const restri
 
     /*buffer_commit(b, rv);*/
     b->used += (uint32_t)rv + (0 == b->used);
-}
+
+    }}
 
 
-size_t li_itostrn(char *buf, size_t buf_len, intmax_t val) {
+_Safe size_t li_itostrn(char *buf, size_t buf_len, intmax_t val) { _Unsafe {
 	char p_buf[LI_ITOSTRING_LENGTH];
 	char* const str = itostr(p_buf, val);
 	size_t len = (size_t)(p_buf+sizeof(p_buf)-str);
 	force_assert(len <= buf_len);
 	memcpy(buf, str, len);
 	return len;
-}
 
-size_t li_utostrn(char *buf, size_t buf_len, uintmax_t val) {
+    }}
+
+_Safe size_t li_utostrn(char *buf, size_t buf_len, uintmax_t val) { _Unsafe {
 	char p_buf[LI_ITOSTRING_LENGTH];
 	char* const str = utostr(p_buf, val);
 	size_t len = (size_t)(p_buf+sizeof(p_buf)-str);
 	force_assert(len <= buf_len);
 	memcpy(buf, str, len);
 	return len;
-}
+
+    }}
 
 #define li_ntox_lc(n) ((n) <= 9 ? (n) + '0' : (n) + 'a' - 10)
 
@@ -383,13 +404,14 @@ size_t li_utostrn(char *buf, size_t buf_len, uintmax_t val) {
 /* converts hex char (0-9, A-Z, a-z) to decimal.
  * returns 0xFF on invalid input.
  */
-char hex2int(unsigned char hex) {
+_Safe char hex2int(unsigned char hex) { _Unsafe {
 	unsigned char n;
 	return li_cton(hex,n) ? (char)n : 0xFF;
-}
 
-int li_hex2bin (unsigned char * const bin, const size_t binlen, const char * const hexstr, const size_t len)
-{
+    }}
+
+_Safe int li_hex2bin (unsigned char * const bin, const size_t binlen, const char * const hexstr, const size_t len)
+{ _Unsafe {
     /* validate and transform 32-byte MD5 hex string to 16-byte binary MD5,
      * or 64-byte SHA-256 or SHA-512-256 hex string to 32-byte binary digest */
     if (len > (binlen << 1)) return -1;
@@ -405,69 +427,77 @@ int li_hex2bin (unsigned char * const bin, const size_t binlen, const char * con
         bin[(i >> 1)] = (unsigned char)((hi << 4) | lo);
     }
     return 0;
-}
+
+    }}
 
 
 __attribute_noinline__
-int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len) {
+_Safe int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len) { _Unsafe {
     for (size_t i = 0; i < len; ++i) {
         unsigned int ca = ((unsigned char *)a)[i];
         unsigned int cb = ((unsigned char *)b)[i];
         if (ca != cb && ((ca ^ cb) != 0x20 || !light_isalpha(ca))) return 0;
     }
     return 1;
-}
 
-int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen) {
+    }}
+
+_Safe int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen) { _Unsafe {
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
     return (alen == blen) ? buffer_eq_icase_ssn(a, b, blen) : 0;
-}
 
-int buffer_eq_icase_slen(const buffer * const b, const char * const s, const size_t slen) {
+    }}
+
+_Safe int buffer_eq_icase_slen(const buffer * const _Borrow b, const char * const s, const size_t slen) { _Unsafe {
     /* Note: b must be initialized, i.e. 0 != b->used; uninitialized is not eq*/
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
     return (b->used == slen + 1) ? buffer_eq_icase_ssn(b->ptr, s, slen) : 0;
-}
 
-int buffer_eq_slen(const buffer * const b, const char * const s, const size_t slen) {
+    }}
+
+_Safe int buffer_eq_slen(const buffer * const _Borrow b, const char * const s, const size_t slen) { _Unsafe {
     /* Note: b must be initialized, i.e. 0 != b->used; uninitialized is not eq*/
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
     return (b->used == slen + 1 && 0 == memcmp(b->ptr, s, slen));
-}
+
+    }}
 
 
 /**
  * check if two buffer contain the same data
  */
 
-int buffer_is_equal(const buffer *a, const buffer *b) {
+_Safe int buffer_is_equal(const buffer * _Borrow a, const buffer * _Borrow b) { _Unsafe {
 	/* 1 = equal; 0 = not equal */
 	return (a->used == b->used && 0 == memcmp(a->ptr, b->ptr, a->used));
-}
+
+    }}
 
 
-void li_tohex_lc(char * const restrict buf, size_t buf_len, const char * const restrict s, size_t s_len) {
+_Safe void li_tohex_lc(char * const restrict buf, size_t buf_len, const char * const restrict s, size_t s_len) { _Unsafe {
 	force_assert(s_len <= (buf_len >> 1));
 
 	for (size_t i = 0; i < s_len; ++i) {
 		buf[2*i]   = hex_chars_lc[(s[i] >> 4) & 0x0F];
 		buf[2*i+1] = hex_chars_lc[s[i] & 0x0F];
 	}
-}
 
-void li_tohex_uc(char * const restrict buf, size_t buf_len, const char * const restrict s, size_t s_len) {
+    }}
+
+_Safe void li_tohex_uc(char * const restrict buf, size_t buf_len, const char * const restrict s, size_t s_len) { _Unsafe {
 	force_assert(s_len <= (buf_len >> 1));
 
 	for (size_t i = 0; i < s_len; ++i) {
 		buf[2*i]   = hex_chars_uc[(s[i] >> 4) & 0x0F];
 		buf[2*i+1] = hex_chars_uc[s[i] & 0x0F];
 	}
-}
+
+    }}
 
 
-void buffer_substr_replace (buffer * const restrict b, const size_t offset,
-                            const size_t len, const buffer * const restrict replace)
-{
+_Safe void buffer_substr_replace (buffer * const restrict _Borrow b, const size_t offset,
+                            const size_t len, const buffer * const restrict _Borrow replace)
+{ _Unsafe {
     const size_t blen = buffer_clen(b);
     const size_t rlen = buffer_clen(replace);
 
@@ -482,24 +512,27 @@ void buffer_substr_replace (buffer * const restrict b, const size_t offset,
         memmove(b->ptr+offset+rlen, b->ptr+offset+len, blen-offset-len);
         buffer_truncate(b, blen-len+rlen);
     }
-}
+
+    }}
 
 
-void buffer_append_string_encoded_hex_lc(buffer * const restrict b, const char * const restrict s, size_t len) {
+_Safe void buffer_append_string_encoded_hex_lc(buffer * const restrict _Borrow b, const char * const restrict s, size_t len) { _Unsafe {
     unsigned char * const p = (unsigned char *)buffer_extend(b, len*2);
     for (size_t i = 0; i < len; ++i) {
         p[(i<<1)]   = hex_chars_lc[(s[i] >> 4) & 0x0F];
         p[(i<<1)+1] = hex_chars_lc[(s[i])      & 0x0F];
     }
-}
 
-void buffer_append_string_encoded_hex_uc(buffer * const restrict b, const char * const restrict s, size_t len) {
+    }}
+
+_Safe void buffer_append_string_encoded_hex_uc(buffer * const restrict _Borrow b, const char * const restrict s, size_t len) { _Unsafe {
     unsigned char * const p = (unsigned char *)buffer_extend(b, len*2);
     for (size_t i = 0; i < len; ++i) {
         p[(i<<1)]   = hex_chars_uc[(s[i] >> 4) & 0x0F];
         p[(i<<1)+1] = hex_chars_uc[(s[i])      & 0x0F];
     }
-}
+
+    }}
 
 
 /* everything except: ! ( ) * - . 0-9 A-Z _ a-z */
@@ -600,7 +633,7 @@ static const char * const encoded_chars_maps[] = {
 };
 
 
-void buffer_append_string_encoded(buffer * const restrict b, const char * const restrict s, size_t len, buffer_encoding_t encoding) {
+_Safe void buffer_append_string_encoded(buffer * const restrict _Borrow b, const char * const restrict s, size_t len, buffer_encoding_t encoding) { _Unsafe {
     if (__builtin_expect( (0 == len), 0)) return;
 
     const unsigned char *ds;
@@ -640,9 +673,10 @@ void buffer_append_string_encoded(buffer * const restrict b, const char * const 
             d += 6;
         }
     } while (++ds < end);
-}
 
-void buffer_append_string_c_escaped(buffer * const restrict b, const char * const restrict s, size_t len) {
+    }}
+
+_Safe void buffer_append_string_c_escaped(buffer * const restrict _Borrow b, const char * const restrict s, size_t len) { _Unsafe {
     if (__builtin_expect( (0 == len), 0)) return;
 
     const unsigned char *ds;
@@ -683,13 +717,14 @@ void buffer_append_string_c_escaped(buffer * const restrict b, const char * cons
             }
         }
     } while (++ds < end);
-}
+
+    }}
 
 
-void
-buffer_append_bs_escaped (buffer * const restrict b,
+_Safe void
+buffer_append_bs_escaped (buffer * const restrict _Borrow b,
                           const char * restrict s, const size_t len)
-{
+{ _Unsafe {
     /* replaces non-printable chars with escaped string
      * default: \xHH where HH is the hex representation of the byte
      * exceptions: " => \", \ => \\, whitespace chars => \n \t etc. */
@@ -733,13 +768,14 @@ buffer_append_bs_escaped (buffer * const restrict b,
             break;
         }
     }
-}
+
+    }}
 
 
-void
-buffer_append_bs_escaped_json (buffer * const restrict b,
+_Safe void
+buffer_append_bs_escaped_json (buffer * const restrict _Borrow b,
                                const char * restrict s, const size_t len)
-{
+{ _Unsafe {
     /* replaces non-printable chars with escaped string
      * json: \u00HH where HH is the hex representation of the byte
      * exceptions: " => \", \ => \\, whitespace chars => \n \t etc. */
@@ -780,7 +816,8 @@ buffer_append_bs_escaped_json (buffer * const restrict b,
             break;
         }
     }
-}
+
+    }}
 
 
 /* decodes url-special-chars inplace.
@@ -789,7 +826,7 @@ buffer_append_bs_escaped_json (buffer * const restrict b,
  *  split on '&', and '+' replaced with ' ' before calling this routine)
  */
 
-void buffer_urldecode_path(buffer * const b) {
+_Safe void buffer_urldecode_path(buffer * const _Borrow b) { _Unsafe {
     const size_t len = buffer_clen(b);
     char *src = len ? memchr(b->ptr, '%', len) : NULL;
     if (NULL == src) return;
@@ -808,9 +845,10 @@ void buffer_urldecode_path(buffer * const b) {
         while ((*++dst = *++src) != '%' && *src) ;
     } while (*src);
     b->used = (dst - b->ptr) + 1;
-}
 
-int buffer_is_valid_UTF8(const buffer *b) {
+    }}
+
+_Safe int buffer_is_valid_UTF8(const buffer * _Borrow b) { _Unsafe {
     /* https://www.w3.org/International/questions/qa-forms-utf-8 */
     /*assert(b->used);*//*(b->ptr must exist and be '\0'-terminated)*/
     const unsigned char *c = (unsigned char *)b->ptr;
@@ -842,7 +880,8 @@ int buffer_is_valid_UTF8(const buffer *b) {
         return 0; /* invalid */
     }
     return 1; /* valid */
-}
+
+    }}
 
 /* - special case: empty string returns empty string
  * - on windows or cygwin: replace \ with /
@@ -860,8 +899,8 @@ int buffer_is_valid_UTF8(const buffer *b) {
  * /abc//xyz        gets  /abc/xyz
  */
 
-void buffer_path_simplify(buffer *b)
-{
+_Safe void buffer_path_simplify(buffer * _Borrow b)
+{ _Unsafe {
     char *out = b->ptr;
     char * const end = b->ptr + b->used - 1;
 
@@ -951,21 +990,24 @@ void buffer_path_simplify(buffer *b)
     *out = *end = '\0'; /* overwrite extra '/' added to end of path */
     b->used = (out - b->ptr) + 1;
     /*buffer_truncate(b, out - b->ptr);*/
-}
 
-void buffer_to_lower(buffer * const b) {
+    }}
+
+_Safe void buffer_to_lower(buffer * const _Borrow b) { _Unsafe {
     unsigned char * const restrict s = (unsigned char *)b->ptr;
     const uint_fast32_t used = b->used;
     for (uint_fast32_t i = 0; i < used; ++i) {
         if (light_isupper(s[i])) s[i] |= 0x20;
     }
-}
+
+    }}
 
 
-void buffer_to_upper(buffer * const b) {
+_Safe void buffer_to_upper(buffer * const _Borrow b) { _Unsafe {
     unsigned char * const restrict s = (unsigned char *)b->ptr;
     const uint_fast32_t used = b->used;
     for (uint_fast32_t i = 0; i < used; ++i) {
         if (light_islower(s[i])) s[i] &= 0xdf;
     }
-}
+
+    }}

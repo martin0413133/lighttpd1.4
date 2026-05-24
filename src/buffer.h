@@ -1,6 +1,7 @@
 #ifndef _BUFFER_H_
 #define _BUFFER_H_
 #include "first.h"
+#include "bsc_shim.h"   /* ownership qualifiers; erases under plain C */
 
 struct tm;              /* declaration */
 
@@ -31,13 +32,13 @@ typedef struct {
 /* create new buffer; either empty or copy given data */
 __attribute_malloc__
 __attribute_returns_nonnull__
-buffer* buffer_init(void);
+_Safe buffer *_Owned buffer_init(void);
 
-void buffer_free(buffer *b); /* b can be NULL */
+_Safe void buffer_free(buffer *_Owned _Nullable b); /* b can be NULL */
 
 /* reset b. if NULL != b && NULL != src, move src content to b. reset src. */
 __attribute_nonnull__()
-void buffer_move(buffer * restrict b, buffer * restrict src);
+_Safe void buffer_move(buffer * restrict _Borrow b, buffer * restrict _Borrow src);
 
 /* make sure buffer is large enough to store a string of given size
  * and a terminating zero.
@@ -46,7 +47,7 @@ void buffer_move(buffer * restrict b, buffer * restrict src);
  */
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-char* buffer_string_prepare_copy(buffer *b, size_t size);
+_Safe char* buffer_string_prepare_copy(buffer * _Borrow b, size_t size);
 
 /* allocate buffer large enough to be able to append a string of given size
  * if b was empty (used == 0) it will contain an empty string (used == 1)
@@ -56,7 +57,7 @@ char* buffer_string_prepare_copy(buffer *b, size_t size);
  */
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-char* buffer_string_prepare_append(buffer *b, size_t size);
+_Safe char* buffer_string_prepare_append(buffer * _Borrow b, size_t size);
 
 /* extend and modify buffer for immediate addition of x bytes (differs from
  * buffer_string_prepare_append() which only ensures space is available)
@@ -64,7 +65,7 @@ char* buffer_string_prepare_append(buffer *b, size_t size);
  */
 __attribute_nonnull__()
 __attribute_returns_nonnull__
-char* buffer_extend(buffer * const restrict b, size_t x);
+_Safe char* buffer_extend(buffer * const restrict _Borrow b, size_t x);
 
 /* use after prepare_(copy,append) when you have written data to the buffer
  * to increase the buffer length by size. also sets the terminating zero.
@@ -72,7 +73,7 @@ char* buffer_extend(buffer * const restrict b, size_t x);
  * same size to be sure).
  */
 __attribute_nonnull__()
-void buffer_commit(buffer *b, size_t size);
+_Safe void buffer_commit(buffer * _Borrow b, size_t size);
 
 /* clear buffer
  * - invalidate buffer contents
@@ -80,7 +81,7 @@ void buffer_commit(buffer *b, size_t size);
  *   (b->ptr *is not* set to an empty, '\0'-terminated string "")
  */
 __attribute_nonnull__()
-static inline void buffer_clear(buffer *b);
+_Safe static inline void buffer_clear(buffer *_Borrow b);
 
 /* reset buffer
  * - invalidate buffer contents
@@ -90,23 +91,23 @@ static inline void buffer_clear(buffer *b);
  * - frees larger buffer (b->size > BUFFER_MAX_REUSE_SIZE)
  */
 __attribute_nonnull__()
-static inline void buffer_reset(buffer *b);
+_Safe static inline void buffer_reset(buffer *_Borrow b);
 
 /* free buffer ptr
  * - invalidate buffer contents; free ptr; reset ptr, used, size to 0
  */
 __attribute_cold__
 __attribute_nonnull__()
-void buffer_free_ptr(buffer *b);
+_Safe void buffer_free_ptr(buffer *_Borrow b);
 
-void buffer_copy_string(buffer * restrict b, const char * restrict s);
-void buffer_copy_string_len(buffer * restrict b, const char * restrict s, size_t len);
-void buffer_copy_string_len_lc(buffer * restrict b, const char * restrict s, size_t len);
+_Safe void buffer_copy_string(buffer * restrict _Borrow b, const char * restrict s);
+_Safe void buffer_copy_string_len(buffer * restrict _Borrow b, const char * restrict s, size_t len);
+_Safe void buffer_copy_string_len_lc(buffer * restrict _Borrow b, const char * restrict s, size_t len);
 
-void buffer_append_string(buffer * restrict b, const char * restrict s);
-void buffer_append_string_len(buffer * restrict b, const char * restrict s, size_t len);
-void buffer_append_str2(buffer * restrict b, const char *s1, size_t len1, const char *s2, size_t len2);
-void buffer_append_str3(buffer * restrict b, const char *s1, size_t len1, const char *s2, size_t len2, const char *s3, size_t len3);
+_Safe void buffer_append_string(buffer * restrict _Borrow b, const char * restrict s);
+_Safe void buffer_append_string_len(buffer * restrict _Borrow b, const char * restrict s, size_t len);
+_Safe void buffer_append_str2(buffer * restrict _Borrow b, const char *s1, size_t len1, const char *s2, size_t len2);
+_Safe void buffer_append_str3(buffer * restrict _Borrow b, const char *s1, size_t len1, const char *s2, size_t len2, const char *s3, size_t len3);
 
 #ifndef LI_CONST_IOVEC
 #define LI_CONST_IOVEC
@@ -117,15 +118,15 @@ struct const_iovec {
 #endif
 
 __attribute_nonnull__()
-void buffer_append_iovec(buffer * restrict b, const struct const_iovec *iov, size_t n);
+_Safe void buffer_append_iovec(buffer * restrict _Borrow b, const struct const_iovec *iov, size_t n);
 
 #define buffer_append_uint_hex(b,len) buffer_append_uint_hex_lc((b),(len))
 __attribute_nonnull__()
-void buffer_append_uint_hex_lc(buffer *b, uintmax_t len);
+_Safe void buffer_append_uint_hex_lc(buffer * _Borrow b, uintmax_t len);
 __attribute_nonnull__()
-void buffer_append_int(buffer *b, intmax_t val);
+_Safe void buffer_append_int(buffer * _Borrow b, intmax_t val);
 
-void buffer_append_strftime(buffer * restrict b, const char * restrict format, const struct tm * restrict tm);
+_Safe void buffer_append_strftime(buffer * restrict _Borrow b, const char * restrict format, const struct tm * restrict tm);
 
 /* '-', log_10 (2^bits) = bits * log 2 / log 10 < bits * 0.31, terminating 0 */
 #define LI_ITOSTRING_LENGTH (2 + (8 * sizeof(intmax_t) * 31 + 99) / 100)
@@ -144,31 +145,31 @@ void li_tohex_uc(char * restrict buf, size_t buf_len, const char * restrict s, s
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len);
+_Safe int buffer_eq_icase_ssn(const char * const a, const char * const b, const size_t len);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen);
+_Safe int buffer_eq_icase_ss(const char * const a, const size_t alen, const char * const b, const size_t blen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_icase_slen(const buffer * const b, const char * const s, const size_t slen);
+_Safe int buffer_eq_icase_slen(const buffer * const _Borrow b, const char * const s, const size_t slen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_eq_slen(const buffer * const b, const char * const s, const size_t slen);
+_Safe int buffer_eq_slen(const buffer * const _Borrow b, const char * const s, const size_t slen);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_is_equal(const buffer *a, const buffer *b);
+_Safe int buffer_is_equal(const buffer * _Borrow a, const buffer * _Borrow b);
 
 __attribute_nonnull__()
-void buffer_substr_replace (buffer * restrict b, size_t offset, size_t len, const buffer * restrict replace);
+_Safe void buffer_substr_replace (buffer * restrict _Borrow b, size_t offset, size_t len, const buffer * restrict _Borrow replace);
 
 __attribute_nonnull__()
-void buffer_append_string_encoded_hex_lc(buffer * restrict b, const char * restrict s, size_t len);
+_Safe void buffer_append_string_encoded_hex_lc(buffer * restrict _Borrow b, const char * restrict s, size_t len);
 __attribute_nonnull__()
-void buffer_append_string_encoded_hex_uc(buffer * restrict b, const char * restrict s, size_t len);
+_Safe void buffer_append_string_encoded_hex_uc(buffer * restrict _Borrow b, const char * restrict s, size_t len);
 
 typedef enum {
 	ENCODING_REL_URI = 0,  /* coding href rel-uri (/with space/and%percent) */
@@ -177,30 +178,30 @@ typedef enum {
 	ENCODING_MINIMAL_XML   /* minimal encoding for xml */
 } buffer_encoding_t;
 
-void buffer_append_string_encoded(buffer * restrict b, const char * restrict s, size_t len, buffer_encoding_t encoding);
+_Safe void buffer_append_string_encoded(buffer * restrict _Borrow b, const char * restrict s, size_t len, buffer_encoding_t encoding);
 
 /* escape non-printable characters; simple escapes for \t, \r, \n; fallback to \xCC */
 __attribute_nonnull__()
-void buffer_append_string_c_escaped(buffer * restrict b, const char * restrict s, size_t len);
+_Safe void buffer_append_string_c_escaped(buffer * restrict _Borrow b, const char * restrict s, size_t len);
 
 /* escape non-printable chars, '"', '\\', and chars which high bit set */
-void buffer_append_bs_escaped (buffer * restrict b, const char * restrict s, size_t len);
-void buffer_append_bs_escaped_json (buffer * restrict b, const char * restrict s, size_t len);
+_Safe void buffer_append_bs_escaped (buffer * restrict _Borrow b, const char * restrict s, size_t len);
+_Safe void buffer_append_bs_escaped_json (buffer * restrict _Borrow b, const char * restrict s, size_t len);
 
 __attribute_nonnull__()
-void buffer_urldecode_path(buffer *b);
+_Safe void buffer_urldecode_path(buffer * _Borrow b);
 
 __attribute_nonnull__()
 __attribute_pure__
-int buffer_is_valid_UTF8(const buffer *b);
+_Safe int buffer_is_valid_UTF8(const buffer * _Borrow b);
 
 __attribute_nonnull__()
-void buffer_path_simplify(buffer *b);
+_Safe void buffer_path_simplify(buffer * _Borrow b);
 
 __attribute_nonnull__()
-void buffer_to_lower(buffer *b);
+_Safe void buffer_to_lower(buffer * _Borrow b);
 __attribute_nonnull__()
-void buffer_to_upper(buffer *b);
+_Safe void buffer_to_upper(buffer * _Borrow b);
 
 
 /** deprecated */
@@ -282,16 +283,16 @@ static inline int light_iscntrl_or_utf8_invalid_byte(int c) {
 #define light_bset(a,b)  ((a) |=  ((uint64_t)1uL << (b)))
 
 
-void buffer_append_path_len(buffer * restrict b, const char * restrict a, size_t alen); /* join strings with '/', if '/' not present */
-void buffer_copy_path_len2(buffer * restrict b, const char * restrict s1, size_t len1, const char * restrict s2, size_t len2);
+_Safe void buffer_append_path_len(buffer * restrict _Borrow b, const char * restrict a, size_t alen); /* join strings with '/', if '/' not present */
+_Safe void buffer_copy_path_len2(buffer * restrict _Borrow b, const char * restrict s1, size_t len1, const char * restrict s2, size_t len2);
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_has_slash_suffix (const buffer * const b);
+_Safe static inline int buffer_has_slash_suffix (const buffer * const _Borrow b);
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_has_pathsep_suffix (const buffer * const b);
+_Safe static inline int buffer_has_pathsep_suffix (const buffer * const _Borrow b);
 
 #define BUFFER_INTLEN_PTR(x) (int)buffer_clen(x), (x)->ptr
 #define BUF_PTR_LEN(x)       (x)->ptr, buffer_clen(x)
@@ -304,90 +305,92 @@ static inline int buffer_has_pathsep_suffix (const buffer * const b);
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_is_unset(const buffer *b);
-static inline int buffer_is_unset(const buffer *b) {
+_Safe static inline int buffer_is_unset(const buffer * _Borrow b);
+_Safe static inline int buffer_is_unset(const buffer * _Borrow b) {
     return 0 == b->used;
 }
 
 __attribute_nonnull__()
 __attribute_pure__
-static inline int buffer_is_blank(const buffer *b);
-static inline int buffer_is_blank(const buffer *b) {
+_Safe static inline int buffer_is_blank(const buffer * _Borrow b);
+_Safe static inline int buffer_is_blank(const buffer * _Borrow b) {
     return b->used < 2; /* buffer_is_blank() || buffer_is_unset() */
 }
 
 /* buffer "C" len (bytes) */
 __attribute_nonnull__()
 __attribute_pure__
-static inline uint32_t buffer_clen (const buffer *b);
-static inline uint32_t buffer_clen (const buffer *b) {
+_Safe static inline uint32_t buffer_clen (const buffer * _Borrow b);
+_Safe static inline uint32_t buffer_clen (const buffer * _Borrow b) {
     return b->used - (0 != b->used);
 }
 
 /* buffer space remaining to append string without reallocating */
 __attribute_nonnull__()
 __attribute_pure__
-static inline uint32_t buffer_string_space(const buffer *b);
-static inline uint32_t buffer_string_space(const buffer *b) {
+_Safe static inline uint32_t buffer_string_space(const buffer * _Borrow b);
+_Safe static inline uint32_t buffer_string_space(const buffer * _Borrow b) {
     return b->size ? b->size - (b->used | (0 == b->used)) : 0;
 }
 
 __attribute_nonnull__()
-static inline void buffer_copy_buffer(buffer * restrict b, const buffer * restrict src);
-static inline void buffer_copy_buffer(buffer * restrict b, const buffer * restrict src) {
-    buffer_copy_string_len(b, BUF_PTR_LEN(src));
+_Safe static inline void buffer_copy_buffer(buffer * restrict _Borrow b, const buffer * restrict _Borrow src);
+_Safe static inline void buffer_copy_buffer(buffer * restrict _Borrow b, const buffer * restrict _Borrow src) {
+    _Unsafe { buffer_copy_string_len(b, BUF_PTR_LEN(src)); }
 }
 
 __attribute_nonnull__()
-static inline void buffer_append_buffer(buffer * restrict b, const buffer * restrict src);
-static inline void buffer_append_buffer(buffer * restrict b, const buffer * restrict src) {
-    buffer_append_string_len(b, BUF_PTR_LEN(src));
+_Safe static inline void buffer_append_buffer(buffer * restrict _Borrow b, const buffer * restrict _Borrow src);
+_Safe static inline void buffer_append_buffer(buffer * restrict _Borrow b, const buffer * restrict _Borrow src) {
+    _Unsafe { buffer_append_string_len(b, BUF_PTR_LEN(src)); }
 }
 
 __attribute_nonnull__()
-static inline void buffer_truncate(buffer *b, uint32_t len);
-static inline void buffer_truncate(buffer *b, uint32_t len) {
-    b->ptr[len] = '\0'; /* b->ptr must exist; use buffer_blank() for trunc 0 */
+_Safe static inline void buffer_truncate(buffer * _Borrow b, uint32_t len);
+_Safe static inline void buffer_truncate(buffer * _Borrow b, uint32_t len) {
+    _Unsafe { b->ptr[len] = '\0'; } /* b->ptr must exist; use buffer_blank() for trunc 0 */
     b->used = len + 1;
 }
 
 __attribute_nonnull__()
-static inline void buffer_blank(buffer *b);
-static inline void buffer_blank(buffer *b) {
+_Safe static inline void buffer_blank(buffer * _Borrow b);
+_Safe static inline void buffer_blank(buffer * _Borrow b) {
     b->ptr ? buffer_truncate(b, 0) : (void)buffer_extend(b, 0);
 }
 
 __attribute_nonnull__()
-static inline void buffer_append_char (buffer *b, char c);
-static inline void buffer_append_char (buffer *b, char c) {
-    *(buffer_extend(b, 1)) = c;
+_Safe static inline void buffer_append_char (buffer * _Borrow b, char c);
+_Safe static inline void buffer_append_char (buffer * _Borrow b, char c) {
+    _Unsafe { *(buffer_extend(b, 1)) = c; }
 }
 
 /* append '/' to non-empty strings not ending in '/' */
 __attribute_nonnull__()
-static inline void buffer_append_slash(buffer *b);
-static inline void buffer_append_slash(buffer *b) {
+_Safe static inline void buffer_append_slash(buffer * _Borrow b);
+_Safe static inline void buffer_append_slash(buffer * _Borrow b) {
     const uint32_t len = buffer_clen(b);
+    _Unsafe {
     if (len > 0 && '/' != b->ptr[len-1])
         buffer_append_char(b, '/');
+    }
 }
 
-static inline void buffer_clear(buffer *b) {
+_Safe static inline void buffer_clear(buffer *_Borrow b) {
 	b->used = 0;
 }
 
-static inline void buffer_reset(buffer *b) {
+_Safe static inline void buffer_reset(buffer *_Borrow b) {
 	b->used = 0;
 	/* release buffer larger than BUFFER_MAX_REUSE_SIZE bytes */
 	if (b->size > BUFFER_MAX_REUSE_SIZE) buffer_free_ptr(b);
 }
 
-static inline int buffer_has_slash_suffix (const buffer * const b) {
-    return (b->used > 1 && b->ptr[b->used-2] == '/');
+_Safe static inline int buffer_has_slash_suffix (const buffer * const _Borrow b) {
+    _Unsafe { return (b->used > 1 && b->ptr[b->used-2] == '/'); }
 }
 
-static inline int buffer_has_pathsep_suffix (const buffer * const b) {
-    return (b->used > 1 && b->ptr[b->used-2] == '/');
+_Safe static inline int buffer_has_pathsep_suffix (const buffer * const _Borrow b) {
+    _Unsafe { return (b->used > 1 && b->ptr[b->used-2] == '/'); }
 }
 
 
@@ -410,22 +413,22 @@ static inline int buffer_has_pathsep_suffix (const buffer * const b) {
  * while setting an empty string leads to used == 1
  */
 __attribute_pure__
-static inline int buffer_is_empty(const buffer *b);
-static inline int buffer_is_empty(const buffer *b) {
-	return NULL == b || buffer_is_unset(b);
+_Safe static inline int buffer_is_empty(const buffer * _Borrow b);
+_Safe static inline int buffer_is_empty(const buffer * _Borrow b) {
+	return nullptr == b || buffer_is_unset(b);
 }
 /* NULL buffer, empty buffer (used == 0) or empty string (used == 1) */
 __attribute_pure__
-static inline int buffer_string_is_empty(const buffer *b);
-static inline int buffer_string_is_empty(const buffer *b) {
-	return NULL == b || buffer_is_blank(b);
+_Safe static inline int buffer_string_is_empty(const buffer * _Borrow b);
+_Safe static inline int buffer_string_is_empty(const buffer * _Borrow b) {
+	return nullptr == b || buffer_is_blank(b);
 }
 
 /* buffer string length without terminating 0 */
 __attribute_pure__
-static inline uint32_t buffer_string_length(const buffer *b);
-static inline uint32_t buffer_string_length(const buffer *b) {
-	return NULL != b ? buffer_clen(b) : 0;
+_Safe static inline uint32_t buffer_string_length(const buffer * _Borrow b);
+_Safe static inline uint32_t buffer_string_length(const buffer * _Borrow b) {
+	return nullptr != b ? buffer_clen(b) : 0;
 }
 
 /* sets string length:
@@ -435,12 +438,14 @@ static inline uint32_t buffer_string_length(const buffer *b) {
  * - reallocates the buffer iff needed
  */
 __attribute_nonnull__()
-static inline void buffer_string_set_length(buffer *b, uint32_t len);
-static inline void buffer_string_set_length(buffer *b, uint32_t len) {
+_Safe static inline void buffer_string_set_length(buffer * _Borrow b, uint32_t len);
+_Safe static inline void buffer_string_set_length(buffer * _Borrow b, uint32_t len) {
     if (len < b->size)
         buffer_truncate(b, len);
-    else
-        buffer_extend(b, len - buffer_clen(b));
+    else {
+        const uint32_t clen = buffer_clen(b); /*(immutable borrow ends here)*/
+        buffer_extend(b, len - clen);         /*(before mutable borrow)*/
+    }
 }
 
 
