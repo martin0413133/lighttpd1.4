@@ -3,6 +3,18 @@
 NEWS
 ====
 
+- 1.4.83 -
+  * [pilot] buffer.c/buffer.h translated to BiSheng C with ownership annotations
+    (memory-safety hardening; plain-C builds unaffected via src/bsc_compat.h)
+  * [pilot] array.c/array.h translated to BiSheng C (Phase 2; embedded-buffer
+    ownership + _Safe reader surface; plain-C builds unaffected)
+  * [pilot] base64.c/base64.h translated to BiSheng C (Phase 3; _Safe codec +
+    append wrappers; plain-C builds unaffected)
+  * [pilot] burl.c/burl.h translated to BiSheng C (URL normalize/encode;
+    plain-C builds unaffected)
+  * [pilot] sock_addr.c/.h translated to BiSheng C (_Safe address API;
+    union/syscall unsafe confined to accessors; plain-C builds unaffected)
+
 - 1.4.82 - 2025-09-12
   * [core] restrict request trailers to configured list
   * [core] fix logic inversion in "toupper:" modifier
