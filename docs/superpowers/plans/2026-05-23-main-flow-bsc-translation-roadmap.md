@@ -39,6 +39,17 @@ tooling — the grammar is not hand-translated); `*_win32.c` and other platform-
 - **No public-type changes.** Do not promote a value-embedded struct to `_Owned struct`, and do
   not convert a C-OO vtable to a `_Trait`, when the type is embedded/used by includers — that
   breaks the dual-valid constraint. (This caps the achievable depth on C-OO modules; see §5.)
+- **★ Encapsulate unsafe at boundaries; keep the main flow `_Safe` (user directive, 2026-05-24).**
+  Do NOT scatter `_Unsafe` through business logic. Confine raw operations (union access, raw
+  cursors, syscalls, libc calls) to small, dedicated **boundary helpers / accessor functions**
+  that expose a clean `_Safe` API. Higher-tier main-flow modules (request, response, connections,
+  server, h1, h2, configfile) must read as clean `_Safe` logic that calls those safe APIs and
+  contains little-to-no `_Unsafe`. When a consumer needs a raw operation, **add a safe accessor to
+  the owning low-level module** (or use a libcbs safe view such as `Slice`/`SliceMut`) rather than
+  inline an `_Unsafe` in the consumer. `_Unsafe` density is acceptable only inside the lowest
+  boundary layer (the data-structure/codec internals), and even there it should be minimized.
+  Retro-fit already-translated leaf modules toward this only if cheap; the directive binds most
+  strongly as the tiers climb toward the actual request path.
 - **Per-module success criteria (A–D), every phase:**
   - **A** `<mod>.c` borrow-checks clean under `-x bsc -fsyntax-only` (exit 0).
   - **B** `<mod>.h` stays dual-valid: every includer parses under gcc with zero
