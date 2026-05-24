@@ -38,21 +38,25 @@ static const signed char base64_url_reverse_table[] = {
 };
 
 _Safe size_t li_base64_dec(unsigned char * const result, const size_t out_length, const char * const in, const size_t in_length, const base64_charset charset) {
-    const unsigned char *un;
-    _Unsafe { un = (const unsigned char *)in; }
-    const unsigned char *end;
-    _Unsafe { end = un + in_length; }
-    const signed char *base64_reverse_table;
-    _Unsafe { base64_reverse_table = (charset)
-      ? base64_url_reverse_table                     /* BASE64_URL */
-      : base64_standard_reverse_table; }             /* BASE64_STANDARD */
+    /* immutable array-element borrow of the chosen global reverse table
+     * (globals permit &_Const borrows in safe zones; _ArrayElem allows []) */
+    const signed char *_Borrow _ArrayElem base64_reverse_table = (charset)
+      ? &_Const base64_url_reverse_table[0]            /* BASE64_URL */
+      : &_Const base64_standard_reverse_table[0];      /* BASE64_STANDARD */
+
+    /* array-element borrows over the raw caller buffers: the only _Unsafe is
+     * the raw->borrow conversion; all subscripting below stays in the safe zone */
+    const char *_Borrow _ArrayElem inp = _Unsafe(&_Const in[0]);
+    unsigned char *_Borrow _ArrayElem outp = _Unsafe(&_Mut result[0]);
 
     int_fast32_t ch = 0;
     int_fast32_t out4 = 0;
     size_t i = 0;
     size_t out_pos = 0;
-    for (; un < end; _Unsafe((void)++un)) {
-        _Unsafe { ch = (*un < 128) ? base64_reverse_table[*un] : -1; }
+    size_t k = 0;
+    for (; k < in_length; ++k) {
+        const unsigned char c = (unsigned char)inp[k];
+        ch = (c < 128) ? base64_reverse_table[c] : -1;
         if (_Unsafe(__builtin_expect( (ch < 0), 0))) {
             /* skip formatted base64; skip whitespace ('\r' '\n' '\t' ' ')*/
             if (-2 == ch) /*(loose check; skip ' ', all ctrls not \127 or \0)*/
@@ -63,11 +67,9 @@ _Safe size_t li_base64_dec(unsigned char * const result, const size_t out_length
         out4 = (out4 << 6) | ch;
         ++i;
         if ((i & 3) == 0) {
-            _Unsafe {
-                result[out_pos]   = (out4 >> 16) & 0xFF;
-                result[out_pos+1] = (out4 >>  8) & 0xFF;
-                result[out_pos+2] = (out4      ) & 0xFF;
-            }
+            outp[out_pos]   = (unsigned char)((out4 >> 16) & 0xFF);
+            outp[out_pos+1] = (unsigned char)((out4 >>  8) & 0xFF);
+            outp[out_pos+2] = (unsigned char)((out4      ) & 0xFF);
             out_pos += 3;
             out4 = 0;
         }
@@ -75,14 +77,16 @@ _Safe size_t li_base64_dec(unsigned char * const result, const size_t out_length
 
     /* permit base64 string ending with pad chars (ch == -3); not checking
      * for one or two pad chars + optional whitespace reaches in_length) */
-    /* permit base64 string truncated before in_length (*un == '\0') */
-    switch (un == end || ch == -3 || _Unsafe(*un != '\0') ? (i & 3) : 1) {
+    /* permit base64 string truncated before in_length (inp[k] == '\0') */
+    switch (k == in_length || ch == -3 || inp[k] != '\0' ? (i & 3) : 1) {
       case 3:
-        _Unsafe { result[out_pos++] = (out4 >> 10); }
+        outp[out_pos] = (unsigned char)(out4 >> 10);
+        ++out_pos;
         out4 <<= 2;
         __attribute_fallthrough__
       case 2:
-        _Unsafe { result[out_pos++] = (out4 >> 4) & 0xFF; }
+        outp[out_pos] = (unsigned char)((out4 >> 4) & 0xFF);
+        ++out_pos;
         __attribute_fallthrough__
       case 0:
         _Unsafe force_assert(out_pos <= out_length);
@@ -97,12 +101,12 @@ _Safe size_t li_base64_enc(char * const restrict out, const size_t out_length, c
 	size_t i;
 	size_t out_pos = 0;
 	uint_fast32_t v;
-	const char *base64_table;
-	_Unsafe { base64_table = (charset)
-	  ? base64_url_table             /* BASE64_URL */
-	  : base64_standard_table; }     /* BASE64_STANDARD */
-	char padchar;
-	_Unsafe { padchar = base64_table[64]; } /* padding char */
+	/* immutable array-element borrow of the chosen global encode table
+	 * (globals permit &_Const borrows in safe zones; _ArrayElem allows []) */
+	const char *_Borrow _ArrayElem base64_table = (charset)
+	  ? &_Const base64_url_table[0]            /* BASE64_URL */
+	  : &_Const base64_standard_table[0];      /* BASE64_STANDARD */
+	const char padchar = base64_table[64]; /* padding char */
 
 	/* check overflows */
 	/* 1073741823 is max num full_tuples to avoid overflow in uint32_t;
@@ -110,14 +114,17 @@ _Safe size_t li_base64_enc(char * const restrict out, const size_t out_length, c
 	_Unsafe force_assert(in_length <= 3221225469); /* (3221225469+2) / 3 * 4 < UINT32_MAX */
 	_Unsafe force_assert((in_length+2)/3*4 <= out_length);
 
+	/* array-element borrows over the raw caller buffers: the only _Unsafe is
+	 * the raw->borrow conversion; all subscripting below stays in the safe zone */
+	const unsigned char *_Borrow _ArrayElem inp = _Unsafe(&_Const in[0]);
+	char *_Borrow _ArrayElem outp = _Unsafe(&_Mut out[0]);
+
 	for (i = 2; i < in_length; i += 3) {
-		_Unsafe {
-			v = (in[i-2] << 16) | (in[i-1] << 8) | in[i];
-			out[out_pos+0] = base64_table[(v >> 18) & 0x3f];
-			out[out_pos+1] = base64_table[(v >> 12) & 0x3f];
-			out[out_pos+2] = base64_table[(v >>  6) & 0x3f];
-			out[out_pos+3] = base64_table[(v      ) & 0x3f];
-		}
+		v = (uint_fast32_t)((inp[i-2] << 16) | (inp[i-1] << 8) | inp[i]);
+		outp[out_pos+0] = base64_table[(v >> 18) & 0x3f];
+		outp[out_pos+1] = base64_table[(v >> 12) & 0x3f];
+		outp[out_pos+2] = base64_table[(v >>  6) & 0x3f];
+		outp[out_pos+3] = base64_table[(v      ) & 0x3f];
 		out_pos += 4;
 	}
 
@@ -128,13 +135,12 @@ _Safe size_t li_base64_enc(char * const restrict out, const size_t out_length, c
 	case 1:
 		{
 			/* pretend in[i-1] = in[i] = 0, don't write last two (out_pos+3, out_pos+2) characters */
-			_Unsafe {
-				v = (in[i-2] << 4);
-				out[out_pos+0] = base64_table[(v >> 6) & 0x3f];
-				out[out_pos+1] = base64_table[(v     ) & 0x3f];
-			}
+			v = (uint_fast32_t)(inp[i-2] << 4);
+			outp[out_pos+0] = base64_table[(v >> 6) & 0x3f];
+			outp[out_pos+1] = base64_table[(v     ) & 0x3f];
 			if (pad) {
-				_Unsafe { out[out_pos+2] = out[out_pos+3] = padchar; }
+				outp[out_pos+2] = padchar;
+				outp[out_pos+3] = padchar;
 				out_pos += 4;
 			}
 			else
@@ -144,14 +150,12 @@ _Safe size_t li_base64_enc(char * const restrict out, const size_t out_length, c
 	case 2:
 		{
 			/* pretend in[i] = 0, don't write last (out_pos+3) character */
-			_Unsafe {
-				v = (in[i-2] << 10) | (in[i-1] << 2);
-				out[out_pos+0] = base64_table[(v >> 12) & 0x3f];
-				out[out_pos+1] = base64_table[(v >>  6) & 0x3f];
-				out[out_pos+2] = base64_table[(v      ) & 0x3f];
-			}
+			v = (uint_fast32_t)((inp[i-2] << 10) | (inp[i-1] << 2));
+			outp[out_pos+0] = base64_table[(v >> 12) & 0x3f];
+			outp[out_pos+1] = base64_table[(v >>  6) & 0x3f];
+			outp[out_pos+2] = base64_table[(v      ) & 0x3f];
 			if (pad) {
-				_Unsafe { out[out_pos+3] = padchar; }
+				outp[out_pos+3] = padchar;
 				out_pos += 4;
 			}
 			else

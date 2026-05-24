@@ -12,6 +12,10 @@
 #ifndef __bishengc
 #define _Owned
 #define _Borrow
+/* array-element borrow/owned qualifier (e.g. `T *_Borrow _ArrayElem`): a
+ * pointer-qualifier unit that re-enables [] / arithmetic under BSC; erases to
+ * nothing for plain C, leaving a normal pointer. */
+#define _ArrayElem
 #define _Safe
 #define _Unsafe
 #define _Mut
