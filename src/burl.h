@@ -1,6 +1,7 @@
 #ifndef INCLUDED_BURL_H
 #define INCLUDED_BURL_H
 #include "first.h"
+#include "bsc_compat.h"
 
 #include "buffer.h"
 
@@ -30,7 +31,7 @@ enum burl_opts_e {
  ,HTTP_PARSEOPT_METHOD_GET_BODY                   =0x8000
 };
 
-int burl_normalize (buffer *b, buffer *t, int flags);
+_Safe int burl_normalize (buffer *_Borrow b, buffer *_Borrow t, int flags);
 
 enum burl_recoding_e {
   BURL_TOLOWER         = 0x0001
@@ -43,6 +44,6 @@ enum burl_recoding_e {
  ,BURL_DECODE_B64U     = 0x0080
 };
 
-void burl_append (buffer * const b, const char * const str, const size_t len, const int flags);
+_Safe void burl_append (buffer * const _Borrow b, const char * const str, const size_t len, const int flags);
 
 #endif
