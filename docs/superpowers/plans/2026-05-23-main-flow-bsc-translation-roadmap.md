@@ -104,7 +104,7 @@ Legend: ✅ done · 📝 spec written · ⬜ not started · ⛔ blocked (const-b
 | 4 | `http_kv` | 110 | buffer | well-known method/status string tables | ⛔ const-buffer globals |
 | 5 | `burl` | 536 | base64, buffer | URL encode/decode (raw cursor work like buffer encode) | ✅ done (19 fns `_Safe`, dual-valid) |
 | 6 | `log` | 507 | ck, fdlog | logging; `fdlog_st` global embeds buffer | ⛔ global embeds buffer |
-| 7 | `sock_addr` | 739 | log | socket-address **union** handling (union access care) | ⬜ |
+| 7 | `sock_addr` | 739 | log | socket-address **union** handling (union access care) | ✅ done (16 fns `_Safe`; union/syscall `_Unsafe` confined; no test→A+B) |
 | 8 | `http_date` | 294 | buffer, log | date formatting (raw cursor + `strftime`) | ⬜ |
 | 9 | `http_header` | 422 | array, buffer (request.h fwd-only) | header storage over array; embeds buffers | ⬜ |
 | 10 | `keyvalue` | 582 | burl, log | small tables + helpers | ⬜ |
