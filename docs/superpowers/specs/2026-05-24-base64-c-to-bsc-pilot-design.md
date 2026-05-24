@@ -80,3 +80,50 @@ translation for this module.
    the four `base64.h` declarations to match. First `-x bsc` green + first `test_base64` parity.
 3. **Verify & document** — criteria A–D; append an Outcome section (counts + `_Unsafe` taxonomy)
    to this spec; tick `base64` ✅ in the roadmap; NEWS line.
+
+## 8. Outcome (completed 2026-05-24)
+
+All four success criteria pass (Tasks 1–3, branch `bsc-pilot-base64`):
+
+- **A — borrow-check:** `clang -x bsc -fsyntax-only src/base64.c` → exit 0.
+- **B — dual-valid:** includer sweep under gcc → zero `base64.h`/`buffer.h`/`bsc_compat.h`
+  failures; stock-clang + BSC-plain-C parse `burl.c` clean. `base64.c` itself also compiles
+  under gcc (dual-valid, like array; no non-shimmed builtin used).
+- **C — parity:** `test_base64` (BSC `base64.o`+`buffer.o`, gcc harness with the
+  `#include "base64.c"`→`"base64.h"` swap, `-lstdcbs`) → exit 0. Exercises encode/decode
+  round-trips across BASE64_STANDARD and BASE64_URL, padded and unpadded.
+
+**Annotation surface** (occurrence counts, `base64.c` + `base64.h`):
+
+| keyword   | base64.c | base64.h | total |
+|-----------|---------:|---------:|------:|
+| `_Owned`  |        0 |        0 |     0 |
+| `_Borrow` |        2 |        2 |     4 |
+| `_Safe`   |        4 |        4 |     8 |
+| `_Unsafe` |       21 |        0 |    21 |
+
+`_Owned` = 0 (correct — base64 owns no heap). `_Borrow` is the `out` param of the two wrappers.
+All four functions are `_Safe`.
+
+**`_Unsafe` taxonomy** (21, all in the codecs/wrappers, all minimal):
+1. raw subscripts — `result[…]`, `out[…]`, `in[…]`, `base64_table[…]`, `base64_reverse_table[*un]`.
+2. pointer-type casts — `(const unsigned char *)in`, `(unsigned char *)buffer_string_prepare_append(…)`.
+3. raw pointer arithmetic/iteration — `un + in_length`, `++un`, `*un != '\0'`.
+4. static-array decay to pointer — `base64_reverse_table = …`, `base64_table = …` (forbidden in safe zone).
+5. `__builtin_expect` (extern) and `force_assert` calls.
+
+**Compiler-forced deviations (behavior-neutral):**
+- Dropped top-level `const` on local raw cursors (`result`, `un`, `end`, the table pointers,
+  `padchar`) so they can be declared then assigned inside `_Unsafe` (the established buffer.c
+  raw-cursor idiom).
+- Split `if ((++i & 3) == 0)` into `++i; if ((i & 3) == 0)` because `++`/`--` yield `void` in
+  the safe zone — pre-increment then test, behaviorally identical.
+- `for`-loop increment written `_Unsafe((void)++un)`.
+
+**Honest note:** the two `li_*` codecs are `_Safe` bodies with raw-subscript `_Unsafe` seams
+(the buffer `li_tohex_lc` pattern); the wrappers are thin `_Safe` borrow-forwarders over the
+buffer API. base64 owns nothing, so Approach A is the complete translation for this leaf — there
+is no deferred Approach B/C. `base64.c` stayed gcc-dual-valid.
+
+**Shim note:** this branch (off `master`) re-applied the C23-correct `nullptr` guard to
+`src/bsc_compat.h` — the same general improvement on the array branch; it merges identically.
