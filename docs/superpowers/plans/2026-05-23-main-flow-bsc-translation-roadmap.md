@@ -90,8 +90,8 @@ Legend: ✅ done · 📝 spec written · ⬜ not started · ⛔ blocked (const-b
 | 1 | `buffer` | 1100 | — | central growable byte buffer; `_Owned ptr` | ✅ done (merged) |
 | 2 | `base64` | 175 | — (leaf) | encode/decode tables (raw cursor) | ✅ done (Approach A; 4 fns `_Safe`, dual-valid) |
 | 3 | `array` | 654 | buffer, ck | C-OO `data_unset` vtable + downcasts; owning `data[]` vs aliasing `sorted[]` | ✅ done (Approach A; 28 fns `_Safe`, dual-valid) |
-| 4 | `http_kv` | 110 | buffer | well-known method/status string tables | ⬜ |
-| 5 | `burl` | 536 | base64, buffer | URL encode/decode (raw cursor work like buffer encode) | ⬜ |
+| 4 | `http_kv` | 110 | buffer | well-known method/status string tables | ⛔ const-buffer globals |
+| 5 | `burl` | 536 | base64, buffer | URL encode/decode (raw cursor work like buffer encode) | ✅ done (19 fns `_Safe`, dual-valid) |
 | 6 | `log` | 507 | ck, fdlog | logging; variadic/format seams (translate w/ `fdlog_maint` companion) | ⬜ |
 | 7 | `sock_addr` | 739 | log | socket-address **union** handling (union access care) | ⬜ |
 | 8 | `http_date` | 294 | buffer, log | date formatting (raw cursor + `strftime`) | ⬜ |
