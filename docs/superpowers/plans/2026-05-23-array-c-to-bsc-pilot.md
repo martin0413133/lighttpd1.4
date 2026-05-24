@@ -101,6 +101,7 @@ This is the atomic change: it makes the **whole file** owned-correct so it compi
 
 **Files:**
 - Modify: `src/array.c` (every buffer-API call site; the 3 `data_*_free` functions; the 16 `->ptr` read sites)
+- Modify: `src/array.h` (the `array_set_key_value` `static inline` *body* only — re-borrow its buffer call; do NOT mark it `_Safe` yet, that is Task 5). The BSC compiler typechecks `static inline` bodies in included headers, so `array.c` cannot reach `-x bsc` green while this inline still passes raw args to the now-`_Borrow` `buffer_copy_string_len`.
 
 - [ ] **Step 1: The `&` → `&_Mut`/`&_Const` re-borrow cascade (do this first)**
 
@@ -111,6 +112,8 @@ Rewrite every buffer-API argument that is currently a plain `&field` or a raw `b
 - **`buffer_copy_string_len(&X.key/value, …)`** → `&_Mut X.key` (mutating). Sites: 394, 404, 414, 422.
 - **`buffer_append_str2(&dst, …, src…)`** → `&_Mut dst`; the `BUF_PTR_LEN(&src)` macro expands to `(&src)->ptr, buffer_clen(&src)` — handle its `->ptr`/`buffer_clen` as in Steps 4 & below. Site: 26.
 - **`buffer_clen(P)`** where `P` is a raw `buffer *` (e.g. the `key`/`value`/`b` locals): → `buffer_clen(&_Const *P)`. There are 16 such calls (the `array_match_*` family, lines ~517–647). If `P` is a `&field`, use `buffer_clen(&_Const field)`.
+- **`array.h` inline `array_set_key_value`** (its body is typechecked when `array.c` includes the header): `buffer_copy_string_len(array_get_buf_ptr(a, k, klen), v, vlen)` → `buffer_copy_string_len(&_Mut *array_get_buf_ptr(a, k, klen), &_Const *v, vlen)`. Re-borrow only — leave the inline non-`_Safe` (Task 5 adds `_Safe`). Under gcc the shim erases `&_Mut *`/`&_Const *` to the original, so it stays dual-valid.
+- **`BUF_PTR_LEN(&X)` macro uses** expand to `(&X)->ptr, buffer_clen(&X)` — a raw `->ptr` value-take + a raw-`&` `buffer_clen`. Hand-expand each use to `(const char *)&_Const *X.ptr, buffer_clen(&_Const X)` (or the `*P` form if `X` is already a pointer).
 
 After this step the "incompatible `_Borrow`" errors are gone; the remaining errors are the `_Owned` ones (Steps 2–7). Run THE VERIFY COMMAND.
 
@@ -290,6 +293,8 @@ _Safe static int array_keycmpb(const char *k, const uint32_t klen, const buffer 
 }
 ```
 The borrow-cast from Task 2 stays; `b` is now `_Borrow` so `b->ptr`/`b->used` are borrow member accesses. Run THE VERIFY COMMAND.
+
+**Caller cascade (handle now):** `array_keycmpb`'s only caller is `array_get_index_ext`, which passes a raw `&a->sorted[probe]->key`. Making the param `_Borrow` breaks that call — re-borrow it: `array_keycmpb(k, klen, &_Const a->sorted[probe]->key)`. `array_get_index_ext` stays **non-`_Safe`** here (it becomes `_Safe` in Task 4); the re-borrow is valid in its non-`_Safe` body (raw deref + `&_Const`). Run THE VERIFY COMMAND again after fixing the caller.
 
 - [ ] **Step 4: Commit**
 
