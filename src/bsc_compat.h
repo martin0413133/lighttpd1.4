@@ -28,5 +28,9 @@
 #if !defined(nullptr) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
 #define nullptr NULL
 #endif
+/* BSC init-analysis hint: tells the checker a buffer filled by an opaque call
+ * (e.g. a syscall like getnameinfo/inet_ntop writing into a local) is now
+ * initialized. Under plain C it must vanish to a no-op. */
+#define __assume_initialized(p) ((void)(p))
 #endif
 #endif /* LI_BSC_COMPAT_H */

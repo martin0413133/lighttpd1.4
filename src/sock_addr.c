@@ -19,13 +19,6 @@
 
 #include "log.h"
 
-/* BSC init-analysis hint for output buffers filled by syscalls (inet_ntop,
- * getnameinfo). Zero codegen effect under BSC; neutralized for plain C so this
- * TU stays dual-valid (bsc_compat.h covers the keywords, not this intrinsic). */
-#ifndef __bishengc
-#define __assume_initialized(p) ((void)(p))
-#endif
-
 
 _Safe unsigned short sock_addr_get_port (const sock_addr *_Borrow saddr)
 {
